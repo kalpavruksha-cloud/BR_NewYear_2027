@@ -11,13 +11,13 @@ import { signOut } from '@/app/actions/auth';
 import type { Role, Staff } from '@/lib/domain';
 
 const items: { href: string; name: string; icon: typeof Ticket; roles: Role[] }[] = [
-  { href: '/admin/bookings', name: 'Guest list', icon: ClipboardList, roles: ['event_manager', 'booking_staff'] },
+  { href: '/admin/bookings', name: 'Guest list', icon: ClipboardList, roles: ['event_manager'] },
   { href: '/admin/bookings/new', name: 'New booking', icon: Plus, roles: ['booking_staff'] },
   { href: '/admin/dashboard', name: 'Dashboard', icon: LayoutDashboard, roles: ['event_manager'] },
   { href: '/admin/events', name: 'Events', icon: CalendarDays, roles: ['event_manager'] },
   { href: '/admin/payments', name: 'Payment verification', icon: Wallet, roles: ['payment_verifier'] },
   { href: '/admin/ticket-categories', name: 'Ticket categories', icon: Tags, roles: ['event_manager'] },
-  { href: '/admin/tickets', name: 'Ticket management', icon: Ticket, roles: ['event_manager', 'booking_staff'] },
+  { href: '/admin/tickets', name: 'Ticket management', icon: Ticket, roles: ['event_manager'] },
   { href: '/admin/customers', name: 'Customer records', icon: UsersRound, roles: [] },
   { href: '/admin/complimentary', name: 'Complimentary passes', icon: Gift, roles: [] },
   { href: '/entry', name: 'Entry management', icon: ScanLine, roles: ['entry_staff'] },

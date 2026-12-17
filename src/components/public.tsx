@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- administrator-managed image paths and private QR responses */
 import Link from 'next/link';
-import { ArrowRight, CalendarDays, CircleHelp, MapPin, ShieldCheck, Ticket as TicketIcon } from 'lucide-react';
+import { ArrowRight, CalendarDays, CircleHelp, MapPin, ShieldCheck, Ticket as TicketIcon, UserRound } from 'lucide-react';
 import { artwork } from '@/lib/supabase';
 import { dateLabel, httpsUrl, imageFallback, type Category, type EventSummary, type Organisation, money } from '@/lib/domain';
 import { Status } from './ui';
@@ -23,7 +23,10 @@ export function PublicHeader({ organisation }: { organisation: Organisation }) {
     <nav className="main-nav" aria-label="Main navigation">
       <Link href="/">Home</Link><Link href="/events">Events</Link><Link href="/#how-to-book">How to book</Link>
     </nav>
-    <Link className="button secondary" href="/booking-status"><TicketIcon size={17} /> Booking status</Link>
+    <div className="nav-actions">
+      <Link className="button secondary" href="/booking-status"><TicketIcon size={17} /> Booking status</Link>
+      <Link className="button" href="/admin/login"><UserRound size={17} aria-hidden /> Staff login</Link>
+    </div>
   </div></header>;
 }
 

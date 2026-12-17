@@ -132,7 +132,7 @@ function acceptInvite(reservation: Reservation, version: string, token = reserva
 }
 
 function collectHold(booking: Desk, mode = 'cash', amount = 100000, utr: string | null = null, late = false) {
-  return asRole('authenticated', staff.desk, () => scalar<string>(
+  return asRole('authenticated', staff.admin, () => scalar<string>(
     'select public.confirm_staff_reservation($1,$2,$3,$4,true,$5) value', [booking.id, mode, amount, utr, late],
   ));
 }
@@ -372,6 +372,40 @@ test('partial admission, idempotent rescans, signed corrections, cancellation an
   assert.equal(await scalar('select payment_status value from public.bookings where id=$1',[booking.id]),'refunded');
 });
 
+test('booking agents create bookings and see their own receipts while administrators manage saved bookings', async () => {
+  const event = await fixture(12);
+  const held = await staffHold(event);
+  const adminHold = await asRole('authenticated', staff.admin, () => scalar<Desk>(
+    'select public.staff_reserve_booking($1,$2,$3) value', [event.id, JSON.stringify(order(event, {
+      hold_until: new Date(Date.now() + 1800000).toISOString(), terms_accepted: false,
+    })), randomUUID()],
+  ));
+  const contact = JSON.stringify({ name: 'Updated guest', mobile: '9000000099', email: 'guest@example.test', requirements: 'Window seating' });
+  const asAgent = <T>(fn: () => Promise<T>) => asRole('authenticated', staff.desk, fn);
+  await asAgent(async () => {
+    const visible = await driver.query<{ id: string }>('select id from public.bookings where event_id=$1', [event.id]);
+    assert.deepEqual(visible.rows, [{ id: held.id }]);
+    assert.ok(await scalar('select public.staff_event($1) value', [event.id]));
+    assert.equal(await scalar('select public.staff_reservation_link($1) value', [adminHold.id]), null);
+  });
+  assert.ok((await invitation(held)).token);
+  await assert.rejects(asAgent(() => scalar("select public.booking_register('{}',0) value")), /FORBIDDEN/);
+  await assert.rejects(asAgent(() => scalar('select public.update_booking_contact($1,$2) value', [held.id, contact])), /FORBIDDEN/);
+  await assert.rejects(asAgent(() => scalar("select public.confirm_staff_reservation($1,'cash',100000,null,true,false) value", [held.id])), /FORBIDDEN/);
+
+  await asRole('authenticated', staff.admin, () => scalar('select public.update_booking_contact($1,$2) value', [held.id, contact]));
+  const updated = await scalar<{ name: string; mobile: string; total: number; status: string; guests: number }>(
+    "select jsonb_build_object('name',name,'mobile',mobile,'total',total_paise,'status',status,'guests',guests) value from public.bookings where id=$1", [held.id],
+  );
+  assert.deepEqual(updated, { name: 'Updated guest', mobile: '9000000099', total: 100000, status: 'payment_pending', guests: 2 });
+  assert.equal(await scalar("select count(*)::int value from public.activity_logs where action='booking.contact_updated' and target_id=$1", [held.id]), 1);
+  await collectHold(adminHold);
+  await asAgent(async () => {
+    assert.equal(await scalar('select public.staff_ticket_link($1) value', [adminHold.id]), null);
+    assert.equal(await scalar('select count(*)::int value from public.tickets where booking_id=$1', [adminHold.id]), 0);
+  });
+});
+
 test('category stock, live dashboard, activity history and real report rows', async () => {
   const event = await fixture(6,2,1);
   const booked = await desk(event,'cash');
@@ -382,7 +416,7 @@ test('category stock, live dashboard, activity history and real report rows', as
   assert.equal(stats.capacity,6);
   assert.equal(stats.available,4);
   assert.equal(stats.revenue,100000);
-  const bookings = await asRole('authenticated',staff.desk,() => scalar<{ total: number }>('select public.booking_register($1,0) value', [
+  const bookings = await asRole('authenticated',staff.admin,() => scalar<{ total: number }>('select public.booking_register($1,0) value', [
     JSON.stringify({q:'T-'+booked.reference,category:event.category}),
   ]));
   assert.equal(bookings.total,1);

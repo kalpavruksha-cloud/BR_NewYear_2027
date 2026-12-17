@@ -90,8 +90,9 @@ textarea.control { min-height: 94px; resize: vertical; }
 .brand small { display: block; color: var(--gold); font-size: .58rem; font-weight: 800; letter-spacing: .23em; margin-top: 6px; text-transform: uppercase; }
 .nav-row .brand { min-width: 0; }
 .nav-row .brand > span { min-width: 0; overflow-wrap: anywhere; }
-.nav-row .brand img, .nav-row > .button { flex-shrink: 0; }
-.nav-row > .button { white-space: nowrap; }
+.nav-row .brand img, .nav-actions { flex-shrink: 0; }
+.nav-actions { display: flex; align-items: center; gap: 8px; }
+.nav-actions .button { white-space: nowrap; }
 .main-nav { display: flex; color: #e7e4d9; align-items: center; gap: clamp(15px, 2.6vw, 38px); font-size: .89rem; font-weight: 650; }
 .main-nav a { text-decoration: none; white-space: nowrap; }
 .main-nav a:hover { color: var(--gold); }
@@ -251,6 +252,10 @@ textarea.control { min-height: 94px; resize: vertical; }
   .admin-shell.collapsed .admin-side .brand span { flex-direction: column; }
   .admin-shell.collapsed .admin-side .collapsed-label { display: inline; }
   .admin-shell.collapsed .admin-side button { width: fit-content; }
+}
+
+@media (max-width: 480px) {
+  .nav-row { flex-wrap: wrap; padding-block: 10px; }
 }
 @media (max-width: 520px) {
   .grid-2 { grid-template-columns: 1fr; }

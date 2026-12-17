@@ -9,6 +9,7 @@ const known: Record<string, string> = {
   INVALID_HOLD_DEADLINE: 'Set a hold deadline after the current time and no later than the end of the event.',
   PAYMENT_IN_REVIEW: 'The guest has already submitted payment proof. Review it in Payment verification.',
   INVALID_CUSTOMER: 'Check the customer name, mobile number and email address.',
+  INVALID_CONTACT: 'Check the guest contact details and any requirements.',
   INVALID_SELECTION: 'One or more ticket selections are no longer available. Review the quantities.',
   CAPACITY_UNAVAILABLE: 'There is insufficient guest or ticket capacity for this booking.',
   PRICE_CHANGED: 'The price changed. Refresh the page and review the updated total.',

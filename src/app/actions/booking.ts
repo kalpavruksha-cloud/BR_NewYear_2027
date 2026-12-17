@@ -93,7 +93,7 @@ export async function createStaffBooking(eventId: string, request: string, _prev
 }
 
 export async function confirmStaffHold(bookingId: string, _previous: Result, form: FormData): Promise<Result> {
-  const { db } = await requireStaff('desk_book');
+  const { db } = await requireStaff('bookings_manage');
   try {
     if (!isUuid(bookingId)) throw new Error('INVALID_REQUEST');
     const payment = collection(form);
@@ -105,6 +105,23 @@ export async function confirmStaffHold(bookingId: string, _previous: Result, for
   } catch (error) { return { error: actionError(error, 'The payment could not be recorded. Check the booking and try again.') }; }
   revalidatePath('/admin/bookings');
   redirect('/admin/bookings/' + bookingId);
+}
+
+const bookingContactSchema = checkoutSchema.pick({ name: true, mobile: true, whatsapp: true, email: true, requirements: true });
+
+export async function updateBookingContact(bookingId: string, _previous: Result, form: FormData): Promise<Result> {
+  const { db } = await requireStaff('bookings_manage');
+  if (!isUuid(bookingId)) return { error: actionError(new Error('INVALID_REQUEST')) };
+  const contact = bookingContactSchema.safeParse({
+    name: formText(form, 'name'), mobile: formText(form, 'mobile'), whatsapp: formText(form, 'whatsapp'),
+    email: formText(form, 'email'), requirements: formText(form, 'requirements'),
+  });
+  if (!contact.success) return { error: 'Check the guest details and try again.' };
+  const { error } = await db.rpc('update_booking_contact', { booking_key: bookingId, contact: contact.data });
+  if (error) return { error: actionError(error, 'The guest details could not be saved.') };
+  revalidatePath('/admin/bookings');
+  revalidatePath('/admin/bookings/' + bookingId);
+  return { success: 'Guest details updated.' };
 }
 
 export async function acceptStaffTerms(reference: string, token: string, _previous: Result, form: FormData): Promise<Result> {

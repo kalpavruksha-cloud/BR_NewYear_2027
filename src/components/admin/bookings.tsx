@@ -2,9 +2,9 @@ import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
 import { notFound } from 'next/navigation';
 import { ArrowUpRight, Link2, Plus, Ticket, UsersRound } from 'lucide-react';
-import { createCounter } from '@/app/actions/booking';
+import { createCounter, updateBookingContact } from '@/app/actions/booking';
 import { cancelBooking, recordRefund } from '@/app/actions/admin';
-import { requireStaff } from '@/lib/auth';
+import { getStaff, requireStaff } from '@/lib/auth';
 import { artwork } from '@/lib/supabase';
 import { dateTime, first, guestListStatus, isUuid, label, money, reservationLink, type EventView, type Line, type Search } from '@/lib/domain';
 import { queryFilters } from '@/lib/validation';
@@ -71,7 +71,8 @@ export async function BookingRegister({ search }: { search: Search }) {
 }
 
 export async function NewDeskBooking({ search, complimentary = false }: { search: Search; complimentary?: boolean }) {
-  const { db } = await requireStaff(complimentary ? 'finance_manage' : 'desk_book');
+  const { db, profile } = await requireStaff(complimentary ? 'finance_manage' : 'desk_book');
+  const agent = profile.role === 'booking_staff';
   const events = await db.from('events').select('id,name').in('status', ['published', 'booking_open', 'booking_closed'])
     .gt('ends_at', new Date().toISOString()).order('starts_at');
   errorIf(events.error);
@@ -82,20 +83,22 @@ export async function NewDeskBooking({ search, complimentary = false }: { search
   const view = result?.data as EventView | undefined;
   return <>
     <Heading title={complimentary ? 'Complimentary passes' : 'New booking'}
-      action={!complimentary && <Link href="/admin/bookings" className="text-link tiny">← Guest list</Link>}>
+      action={!complimentary && !agent && <Link href="/admin/bookings" className="text-link tiny">← Guest list</Link>}>
       {complimentary ? 'Issue an authorised complimentary ticket using the event’s shared capacity.' : selected?.name}
     </Heading>
     {options.length > 1 && <EventPicker events={options} current={selected?.id} />}
     {view && selected ? complimentary ? <BookingForm key={selected.id} view={view} mode="complimentary" request={randomUUID()}
       action={createCounter.bind(null, selected.id, true)} images={Object.fromEntries(view.categories.map((c) => [c.id, artwork(c.image_path) ?? '']))} />
       : <StaffBookingForm key={selected.id} view={view} request={randomUUID()} />
-      : <Empty>Ask your event manager to publish an event and add its passes.</Empty>}
+      : <Empty>{agent ? 'No events are available for bookings. Check with your administrator.'
+        : 'Publish an event and add its passes to take bookings.'}</Empty>}
     {complimentary && <Link className="text-link tiny w-fit" href="/admin/bookings?source=complimentary">View complimentary booking history →</Link>}
   </>;
 }
 
 export async function BookingDetail({ id }: { id: string }) {
-  const { db, profile } = await requireStaff('bookings_read');
+  const agent = (await getStaff())?.role === 'booking_staff';
+  const { db, profile } = await requireStaff(agent ? 'desk_book' : 'bookings_read');
   if (!isUuid(id)) notFound();
   const [booking, items, reservation, ticket, link, payments, refunds, notes] = await Promise.all([
     db.from('bookings').select('*,event:events(name,starts_at,venue,status)').eq('id', id).maybeSingle(),
@@ -114,14 +117,15 @@ export async function BookingDetail({ id }: { id: string }) {
   const t = ticket.data;
   const expired = holdExpired(reservation.data?.expires_at);
   const bookingState = b.status === 'payment_pending' && expired ? 'expired' : b.status as string;
-  const canBook = profile.role === 'super_admin' || profile.role === 'booking_staff';
+  const canManage = profile.role === 'super_admin';
+  const canBook = canManage || agent;
   const reservationSecret = canBook && b.source === 'counter' && reservation.data && b.status !== 'confirmed' && b.status !== 'cancelled'
     ? await db.rpc('staff_reservation_link', { booking_key: id }) : null;
   errorIf(reservationSecret?.error);
   const holdPath = reservationSecret?.data ? reservationLink(b.reference, reservationSecret.data) : null;
-  const shareHold = ['draft', 'cancelled', 'completed'].includes(b.event?.status) ? null : holdPath;
-  const canRecord = shareHold && ['payment_pending', 'expired'].includes(b.status);
-  const ticketPath = link.data && b.status === 'confirmed' && b.event?.status !== 'cancelled' && !t?.voided_at
+  const shareHold = b.event && !['draft', 'cancelled', 'completed'].includes(b.event.status) ? holdPath : null;
+  const canRecord = canManage && shareHold && ['payment_pending', 'expired'].includes(b.status);
+  const ticketPath = link.data && b.status === 'confirmed' && b.event && b.event.status !== 'cancelled' && !t?.voided_at
     ? '/ticket/' + link.data : null;
   const mobile = b.whatsapp || b.mobile;
   const guestCount = b.guests + (b.guests === 1 ? ' guest' : ' guests');
@@ -133,7 +137,7 @@ export async function BookingDetail({ id }: { id: string }) {
   const attendance = t?.admitted_guests ? (t.admitted_guests === t.permitted_guests ? 'fully_checked_in' : 'partially_checked_in') : 'not_checked_in';
   const canRefund = b.status === 'cancelled' && payments.data?.mode !== 'complimentary' && Boolean(payments.data) && b.payment_status !== 'refunded';
   return <>
-    <Link href="/admin/bookings" className="text-link tiny">← Guest list</Link>
+    <Link href={agent ? '/admin/bookings/new' : '/admin/bookings'} className="text-link tiny">← {agent ? 'New booking' : 'Guest list'}</Link>
     <Heading title={b.name} action={<Status value={bookingState} text={guestListStatus(bookingState)} />}>
       {b.reference} · {b.event?.name}
     </Heading>
@@ -174,6 +178,17 @@ export async function BookingDetail({ id }: { id: string }) {
         {t && <p className="tiny">Ticket {t.serial} · {t.admitted_guests} of {t.permitted_guests} admitted</p>}
       </article>
     </div>
+    {canManage && <details className="card"><summary className="font-bold">Edit guest details</summary>
+      <StaffForm className="stack mt-4" action={updateBookingContact.bind(null, id)} submit="Save guest details" preserve>
+        <div className="grid-2">
+          <Field title="Guest name" name="name" defaultValue={b.name} minLength={2} maxLength={120} required />
+          <Field title="Mobile" name="mobile" type="tel" defaultValue={b.mobile} maxLength={30} required />
+          <Field title="WhatsApp" name="whatsapp" type="tel" defaultValue={b.whatsapp ?? ''} maxLength={30} />
+          <Field title="Email" name="email" type="email" defaultValue={b.email ?? ''} maxLength={254} />
+        </div>
+        <Area title="Guest requirements" name="requirements" defaultValue={b.requirements ?? ''} maxLength={2000} />
+      </StaffForm>
+    </details>}
     {payments.data && <article className="card stack"><h2 className="feature-title">Verified collection</h2>
       <div className="split"><span>{label(payments.data.mode)} {payments.data.utr ?? ''}</span><strong>{money(payments.data.amount_paise)}</strong></div>
       <p className="tiny muted">Verified {dateTime(payments.data.verified_at)} · Staff ID {payments.data.verified_by}</p>
@@ -183,12 +198,12 @@ export async function BookingDetail({ id }: { id: string }) {
         <p className="tiny muted">{dateTime(refund.refunded_at)} · {refund.reason}</p></div>)}</article>}
     {!!notes.data?.length && <article className="card stack"><h2 className="feature-title">Internal notes</h2>{notes.data.map((note, i) =>
       <div key={i}><p className="wrap-text">{note.note}</p><p className="tiny muted">{dateTime(note.created_at)}</p></div>)}</article>}
-    {profile.role === 'super_admin' && b.status !== 'cancelled' && <details className="card"><summary className="font-bold">Cancel booking</summary>
+    {canManage && b.status !== 'cancelled' && <details className="card"><summary className="font-bold">Cancel booking</summary>
       <StaffForm className="stack mt-4" action={cancelBooking.bind(null, id)} submit="Cancel booking">
         <p className="notice">Cancellation voids the ticket. The event’s inventory release policy will be applied.</p>
         <Area name="reason" title="Cancellation reason" required maxLength={2000} />
       </StaffForm></details>}
-    {profile.role === 'super_admin' && canRefund && <details className="card"><summary className="font-bold">Record a manual refund</summary>
+    {canManage && canRefund && <details className="card"><summary className="font-bold">Record a manual refund</summary>
       <StaffForm className="stack mt-4" action={recordRefund.bind(null, id)} submit="Record refund">
         <p className="notice">Complete the refund manually before recording it here.</p>
         <div className="grid-3"><Field title="Refund amount (₹)" name="amount" inputMode="decimal" required />

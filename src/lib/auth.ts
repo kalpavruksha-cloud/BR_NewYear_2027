@@ -5,11 +5,11 @@ import { authConfigured, sessionClient } from './supabase';
 import type { Role, Staff } from './domain';
 
 export const roleName: Record<Role, string> = {
-  super_admin: 'Super administrator', event_manager: 'Event manager', booking_staff: 'Booking staff',
+  super_admin: 'Super administrator', event_manager: 'Event manager', booking_staff: 'Booking agent',
   payment_verifier: 'Payment verification staff', entry_staff: 'Entry staff',
 };
 const roleHomes: Record<Role, string> = {
-  super_admin: '/admin/bookings', event_manager: '/admin/bookings', booking_staff: '/admin/bookings',
+  super_admin: '/admin/bookings', event_manager: '/admin/bookings', booking_staff: '/admin/bookings/new',
   payment_verifier: '/admin/payments', entry_staff: '/entry',
 };
 export const staffHome = (role: Role) => roleHomes[role];

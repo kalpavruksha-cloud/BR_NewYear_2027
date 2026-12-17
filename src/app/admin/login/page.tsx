@@ -19,7 +19,7 @@ export default async function StaffLogin() {
     </section>
     <section className="self-center mx-auto w-full max-w-xl px-7 py-12 stack">
       <Link href="/" className="text-link tiny w-fit"><ArrowLeft size={16} /> Public site</Link>
-      <h1 className="page-title">Staff sign in</h1><p className="muted">Use your assigned staff account to manage events and bookings.</p>
+      <h1 className="page-title">Staff sign in</h1><p className="muted">Sign in with the staff account assigned to you.</p>
       <LoginForm configured={authConfigured()} />
     </section>
   </main>;
