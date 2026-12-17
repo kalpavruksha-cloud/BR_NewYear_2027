@@ -1,0 +1,14 @@
+project_id = "brindavan-event-booking"
+
+[auth]
+enable_signup = false
+
+[auth.email]
+enabled = true
+
+[db.seed]
+enabled = false
+
+[storage]
+enabled = true
+file_size_limit = "3MiB"

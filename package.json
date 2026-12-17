@@ -1,0 +1,45 @@
+{
+  "name": "brindavan-event-booking",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "test:concurrency": "node tests/postgres-concurrency.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5",
+    "@fontsource-variable/playfair-display": "^5",
+    "@supabase/ssr": "0.x",
+    "@supabase/supabase-js": "^2",
+    "@zxing/browser": "0.x",
+    "fflate": "0.x",
+    "lucide-react": "0.x",
+    "next": "^16",
+    "pdf-lib": "^1",
+    "qrcode": "^1",
+    "react": "^19",
+    "react-dom": "^19",
+    "server-only": "0.0.1",
+    "sharp": "0.x",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.x",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^24",
+    "@types/qrcode": "^1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "^16",
+    "tailwindcss": "^4",
+    "tsx": "^4",
+    "typescript": "^5"
+  }
+}

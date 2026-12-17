@@ -1,0 +1,70 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { PDFDocument } from 'pdf-lib';
+import sharp from 'sharp';
+import { unzipSync, strFromU8 } from 'fflate';
+import { RGBLuminanceSource, HybridBinarizer, BinaryBitmap, QRCodeReader } from '@zxing/library';
+import { csv, excel } from '../src/lib/reports';
+import { blankOrganisation, type Ticket } from '../src/lib/domain';
+import { entryCode, entryQrText } from '../src/lib/entry';
+import { checkoutSchema, normaliseMobile, paise, queryFilters } from '../src/lib/validation';
+import { renderTicket } from '../src/lib/ticket-render';
+
+test('exact paise, Indian mobiles and inclusive IST report dates', () => {
+  assert.equal(paise('1900.07'),190007);
+  assert.throws(() => paise('20.009'));
+  assert.equal(normaliseMobile('+91 (98765) 43210'),'9876543210');
+  const range = queryFilters({ from: '2027-01-01', to: '2027-01-02' });
+  assert.equal(range.from,'2026-12-31T18:30:00.000Z');
+  assert.equal(range.to,'2027-01-02T18:30:00.000Z');
+  assert.equal(checkoutSchema.safeParse({ name: 'Test customer', mobile:'0000000000' }).success,false);
+});
+
+test('exports preserve text without executing spreadsheet formulas', () => {
+  const string = ' =HYPERLINK("test")';
+  assert.ok(csv(['customer'], [{ customer:string }]).includes("' =HYPERLINK"));
+  const sheet = strFromU8(unzipSync(excel(['customer','amount_inr'], [{ customer:string + '<&',amount_inr:99.09 }]))['xl/worksheets/sheet1.xml']);
+  assert.match(sheet, /inlineStr/);
+  assert.match(sheet, /&lt;&amp;/);
+  assert.match(sheet, /<v>99\.09<\/v>/);
+  assert.doesNotMatch(sheet, /<f>/);
+});
+
+const ticket: Ticket = {
+  valid:true, source:'online', serial:'T-BR-NY27-000001', reference:'BR-NY27-000001', customer:'Development Test Guest',
+  guest_count:2, entry_token:'8e'.repeat(32), created_at:'2026-12-10T13:00:00Z', terms:'Development terms. Present this pass at entry.',
+  organisation: blankOrganisation,
+  event: {
+    id:'event', name:'Development Celebration', status:'published', slug:'development', description:null, banner_path:null, gallery_paths:[], logo_path:null,
+    starts_at:'2026-12-31T13:30:00Z', ends_at:'2026-12-31T20:30:00Z', entry_opens_at:'2026-12-31T12:30:00Z',
+    venue:'Development Venue', address:'Development address', maps_url:null, contact_phone:null, capacity:10, reference_prefix:'BR-NY27',
+    booking_opens_at:null,booking_closes_at:null,terms:null,cancellation_policy:null,refund_policy:null,children_policy:null,parking_info:null,
+    require_guest_breakdown:false,allow_corrections:true,release_on_cancel:false,
+  },
+  items:[{ category_id:'category', quantity:1, name:'Development pass', description:null, inclusions:[], guests_per_ticket:2,
+    adults_per_ticket:2, children_per_ticket:0, regular_paise:100000, unit_paise:100000 }],
+};
+
+test('digital PNG and PDF render, physical PDF is landscape and the rendered QR contains only the entry token', { timeout: 90000 }, async () => {
+  const banner = await readFile('public/evening-at-brindavan.webp');
+  const png = await renderTicket(ticket,'png',{banner});
+  const image = sharp(png);
+  const meta = await image.metadata();
+  assert.equal(meta.format,'png');
+  assert.equal(meta.width,840);
+  assert.ok((meta.height ?? 0)>1120);
+  const {data,info} = await image.greyscale().raw().toBuffer({resolveWithObject:true});
+  const QRImage = new RGBLuminanceSource(new Uint8ClampedArray(data),info.width,info.height);
+  const read = new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(QRImage))).getText();
+  assert.equal(read,entryQrText(ticket.entry_token));
+  assert.equal(entryCode(read),ticket.entry_token);
+  assert.equal(entryCode('upi://pay?pa=test@example'),null);
+  const [pdf, physical] = await Promise.all([
+    renderTicket(ticket,'pdf',{banner}).then((bytes) => PDFDocument.load(bytes)),
+    renderTicket(ticket,'print',{banner}).then((bytes) => PDFDocument.load(bytes)),
+  ]);
+  assert.ok(pdf.getPage(0).getHeight()>pdf.getPage(0).getWidth());
+  assert.ok(physical.getPage(0).getWidth()>physical.getPage(0).getHeight());
+  assert.ok(physical.getPageCount()>=2);
+});

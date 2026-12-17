@@ -1,0 +1,226 @@
+import Link from 'next/link';
+import { randomUUID } from 'node:crypto';
+import { notFound } from 'next/navigation';
+import { ArrowUpRight, Link2, Plus, Ticket, UsersRound } from 'lucide-react';
+import { createCounter } from '@/app/actions/booking';
+import { cancelBooking, recordRefund } from '@/app/actions/admin';
+import { requireStaff } from '@/lib/auth';
+import { artwork } from '@/lib/supabase';
+import { dateTime, first, guestListStatus, isUuid, label, money, reservationLink, type EventView, type Line, type Search } from '@/lib/domain';
+import { queryFilters } from '@/lib/validation';
+import { BookingForm, EventPicker } from '@/components/booking-form';
+import { StaffForm } from '@/components/staff-forms';
+import { Area, Field, Status } from '@/components/ui';
+import { Empty, Filters, Heading, errorIf, holdExpired, searchUrl } from './common';
+import { RecordHoldCollection, StaffBookingForm } from './staff-reservation-form';
+import { ShareWithGuest } from './share-with-guest';
+
+type RegisterRow = { id: string; reference: string; name: string; event_name: string; mobile: string;
+  source: string; status: string; payment_status: string; guests: number; created_at: string; total_paise: number;
+  serial: string | null; admitted_guests: number | null; categories: string | null; expires_at: string | null };
+const guestListViews = ['', 'payment_pending', 'under_verification', 'confirmed', 'expired'];
+
+export async function BookingRegister({ search }: { search: Search }) {
+  const { db, profile } = await requireStaff('bookings_read');
+  const filters = queryFilters(search);
+  const page = Math.min(10000, Math.max(1, Number.parseInt(first(search.page), 10) || 1));
+  const [events, categories, register] = await Promise.all([
+    db.from('events').select('id,name').order('starts_at', { ascending: false }),
+    db.from('ticket_categories').select('id,name').order('name'),
+    db.rpc('booking_register', { filters, page_offset: (page - 1) * 25 }),
+  ]);
+  [events.error, categories.error, register.error].forEach(errorIf);
+  const data = register.data as { total: number; rows: RegisterRow[] };
+  const newBooking = '/admin/bookings/new' + (filters.event ? '?event=' + filters.event : '');
+  return <>
+    <Heading title="Guest list" action={profile.role !== 'event_manager' &&
+      <Link className="button" href={newBooking}><Plus size={17} /> New booking</Link>}>
+      Find a guest, check their booking and follow up on payment.
+    </Heading>
+    <Filters search={search} events={events.data ?? []} categories={categories.data ?? []} booking />
+    <nav className="guest-list-views" aria-label="Guest list status">
+      {guestListViews.map((status) => <Link key={status} aria-current={(filters.status ?? '') === status ? 'page' : undefined}
+        href={searchUrl('/admin/bookings', search, { status, payment: '', page: '' })}>
+        {status ? guestListStatus(status) : 'All guests'}
+      </Link>)}
+    </nav>
+    {!data.rows.length ? <Empty>No bookings match this view.</Empty> : <ul className="guest-list">
+      {data.rows.map((row) => <li key={row.id}><Link className="guest-list-row" href={'/admin/bookings/' + row.id}>
+        <div className="guest-list-name">
+          <strong>{row.name}</strong>
+          <span className="tiny muted">{row.mobile} · {row.reference}</span>
+          <span className="tiny muted">{row.event_name} · {row.source === 'counter' ? 'Staff booking' : label(row.source)}</span>
+        </div>
+        <div className="guest-list-party">
+          <strong className="inline"><UsersRound size={16} /> {row.guests} {row.guests === 1 ? 'guest' : 'guests'} · {money(row.total_paise)}</strong>
+          {row.categories && <span className="tiny muted">{row.categories}</span>}
+        </div>
+        <div className="guest-list-state">
+          <Status value={row.status} text={guestListStatus(row.status)} />
+          {row.status === 'payment_pending' && row.expires_at && <span className="tiny muted">Until {dateTime(row.expires_at)}</span>}
+          {row.payment_status === 'refunded' && <span className="tiny muted">Refunded</span>}
+        </div>
+        <ArrowUpRight className="guest-list-open" size={19} aria-hidden />
+      </Link></li>)}
+    </ul>}
+    <div className="split tiny"><p>{data.total} {data.total === 1 ? 'booking' : 'bookings'}</p><div className="inline">
+      {page > 1 && <Link className="button secondary" href={searchUrl('/admin/bookings', search, { page: String(page - 1) })}>Previous</Link>}
+      {page * 25 < data.total && <Link className="button secondary" href={searchUrl('/admin/bookings', search, { page: String(page + 1) })}>Next</Link>}
+    </div></div>
+  </>;
+}
+
+export async function NewDeskBooking({ search, complimentary = false }: { search: Search; complimentary?: boolean }) {
+  const { db } = await requireStaff(complimentary ? 'finance_manage' : 'desk_book');
+  const events = await db.from('events').select('id,name').in('status', ['published', 'booking_open', 'booking_closed'])
+    .gt('ends_at', new Date().toISOString()).order('starts_at');
+  errorIf(events.error);
+  const options = events.data ?? [];
+  const selected = options.find((event) => event.id === first(search.event)) ?? options[0];
+  const result = selected ? await db.rpc('staff_event', { event_key: selected.id }) : null;
+  errorIf(result?.error);
+  const view = result?.data as EventView | undefined;
+  return <>
+    <Heading title={complimentary ? 'Complimentary passes' : 'New booking'}
+      action={!complimentary && <Link href="/admin/bookings" className="text-link tiny">← Guest list</Link>}>
+      {complimentary ? 'Issue an authorised complimentary ticket using the event’s shared capacity.' : selected?.name}
+    </Heading>
+    {options.length > 1 && <EventPicker events={options} current={selected?.id} />}
+    {view && selected ? complimentary ? <BookingForm key={selected.id} view={view} mode="complimentary" request={randomUUID()}
+      action={createCounter.bind(null, selected.id, true)} images={Object.fromEntries(view.categories.map((c) => [c.id, artwork(c.image_path) ?? '']))} />
+      : <StaffBookingForm key={selected.id} view={view} request={randomUUID()} />
+      : <Empty>Ask your event manager to publish an event and add its passes.</Empty>}
+    {complimentary && <Link className="text-link tiny w-fit" href="/admin/bookings?source=complimentary">View complimentary booking history →</Link>}
+  </>;
+}
+
+export async function BookingDetail({ id }: { id: string }) {
+  const { db, profile } = await requireStaff('bookings_read');
+  if (!isUuid(id)) notFound();
+  const [booking, items, reservation, ticket, link, payments, refunds, notes] = await Promise.all([
+    db.from('bookings').select('*,event:events(name,starts_at,venue,status)').eq('id', id).maybeSingle(),
+    db.from('booking_items').select('*').eq('booking_id', id).order('name'),
+    db.from('inventory_reservations').select('*').eq('booking_id', id).maybeSingle(),
+    db.from('tickets').select('*').eq('booking_id', id).maybeSingle(),
+    db.rpc('staff_ticket_link', { booking_key: id }),
+    db.from('payments').select('*').eq('booking_id', id).maybeSingle(),
+    db.from('refunds').select('*').eq('booking_id', id).order('refunded_at', { ascending: false }),
+    db.from('booking_notes').select('note,created_at').eq('booking_id', id).order('created_at', { ascending: false }),
+  ]);
+  [booking.error, items.error, reservation.error, ticket.error, link.error, payments.error, refunds.error, notes.error].forEach(errorIf);
+  if (!booking.data) notFound();
+  const b = booking.data;
+  const lines = (items.data ?? []) as Line[];
+  const t = ticket.data;
+  const expired = holdExpired(reservation.data?.expires_at);
+  const bookingState = b.status === 'payment_pending' && expired ? 'expired' : b.status as string;
+  const canBook = profile.role === 'super_admin' || profile.role === 'booking_staff';
+  const reservationSecret = canBook && b.source === 'counter' && reservation.data && b.status !== 'confirmed' && b.status !== 'cancelled'
+    ? await db.rpc('staff_reservation_link', { booking_key: id }) : null;
+  errorIf(reservationSecret?.error);
+  const holdPath = reservationSecret?.data ? reservationLink(b.reference, reservationSecret.data) : null;
+  const shareHold = ['draft', 'cancelled', 'completed'].includes(b.event?.status) ? null : holdPath;
+  const canRecord = shareHold && ['payment_pending', 'expired'].includes(b.status);
+  const ticketPath = link.data && b.status === 'confirmed' && b.event?.status !== 'cancelled' && !t?.voided_at
+    ? '/ticket/' + link.data : null;
+  const mobile = b.whatsapp || b.mobile;
+  const guestCount = b.guests + (b.guests === 1 ? ' guest' : ' guests');
+  const holdMessage = bookingState === 'payment_pending'
+    ? 'Hi ' + b.name + ', we’ve reserved ' + b.guests + (b.guests === 1 ? ' place' : ' places')
+      + ' for your group at ' + b.event?.name + ' until '
+      + dateTime(reservation.data?.expires_at) + '. The total is ' + money(b.total_paise) + '. Open your private reservation to pay.'
+    : 'Hi ' + b.name + ', here is your private booking link for ' + b.event?.name + ' at Brindavan Resto.';
+  const attendance = t?.admitted_guests ? (t.admitted_guests === t.permitted_guests ? 'fully_checked_in' : 'partially_checked_in') : 'not_checked_in';
+  const canRefund = b.status === 'cancelled' && payments.data?.mode !== 'complimentary' && Boolean(payments.data) && b.payment_status !== 'refunded';
+  return <>
+    <Link href="/admin/bookings" className="text-link tiny">← Guest list</Link>
+    <Heading title={b.name} action={<Status value={bookingState} text={guestListStatus(bookingState)} />}>
+      {b.reference} · {b.event?.name}
+    </Heading>
+    {shareHold && <section className="card stack staff-next-action">
+      <div className="split">
+        <div><h2 className="feature-title inline"><Link2 size={21} /> {bookingState === 'payment_pending' ? 'Send reservation' : 'Private booking link'}</h2>
+          <p className="tiny muted mt-1">{bookingState === 'payment_pending' ? 'Hold ends ' + dateTime(reservation.data?.expires_at)
+            : bookingState === 'expired' ? 'The hold has expired. The guest can use this link to submit proof of an earlier payment.' : 'The guest can use this link to check their status.'}</p>
+        </div>
+        <strong>{guestCount} · {money(b.total_paise)}</strong>
+      </div>
+      <ShareWithGuest type="reservation" path={shareHold} mobile={mobile} message={holdMessage} />
+      {canRecord && <details className="staff-optional"><summary>Record a received payment</summary>
+        <RecordHoldCollection id={id} expired={expired} total={b.total_paise} />
+      </details>}
+    </section>}
+    {ticketPath && <section className="card stack staff-next-action">
+      <div className="split"><div><h2 className="feature-title inline"><Ticket size={21} /> Ticket ready</h2>
+        <p className="tiny muted mt-1">{guestCount} · {t?.serial}</p></div>
+        <Link className="button secondary" href={ticketPath}>View & print ticket <ArrowUpRight size={17} /></Link></div>
+      {canBook && <ShareWithGuest type="ticket" path={ticketPath} mobile={mobile}
+        message={'Hi ' + b.name + ', your booking for ' + guestCount + ' at ' + b.event?.name
+          + ' is confirmed. Open this ticket to find your entry QR.'} />}
+    </section>}
+    <div className="grid-2">
+      <article className="card stack"><h2 className="feature-title">Customer</h2><p><strong>{b.name}</strong><br />{b.mobile}{b.email && <><br />{b.email}</>}</p>
+        {b.whatsapp && <p>WhatsApp {b.whatsapp}</p>}{b.requirements && <p className="wrap-text muted">{b.requirements}</p>}
+        <p>{b.guests} guests{b.adults !== null && ' · ' + b.adults + ' adults, ' + b.children + ' children'}</p>
+        <div className="inline"><Status value={b.payment_status} />{t && <Status value={attendance} />}</div>
+      </article>
+      <article className="card stack"><h2 className="feature-title">Passes and totals</h2>
+        {lines.map((line) => <div key={line.category_id} className="stack gap-1">
+          <div className="split"><strong>{line.quantity} × {line.name}</strong><span>{money(line.quantity * line.unit_paise)}</span></div>
+          {!!line.inclusions.length && <p className="tiny muted">{line.inclusions.join(' · ')}</p>}
+        </div>)}
+        <hr className="rule" /><div className="split"><strong>Total</strong><strong>{money(b.total_paise)}</strong></div>
+        <p className="tiny muted">{b.source === 'counter' ? 'Staff booking' : label(b.source)} · Created {dateTime(b.created_at)}</p>
+        {t && <p className="tiny">Ticket {t.serial} · {t.admitted_guests} of {t.permitted_guests} admitted</p>}
+      </article>
+    </div>
+    {payments.data && <article className="card stack"><h2 className="feature-title">Verified collection</h2>
+      <div className="split"><span>{label(payments.data.mode)} {payments.data.utr ?? ''}</span><strong>{money(payments.data.amount_paise)}</strong></div>
+      <p className="tiny muted">Verified {dateTime(payments.data.verified_at)} · Staff ID {payments.data.verified_by}</p>
+    </article>}
+    {!!refunds.data?.length && <article className="card stack"><h2 className="feature-title">Refund history</h2>
+      {refunds.data.map((refund) => <div key={refund.id}><strong>{money(refund.amount_paise)}</strong> · {refund.external_reference}
+        <p className="tiny muted">{dateTime(refund.refunded_at)} · {refund.reason}</p></div>)}</article>}
+    {!!notes.data?.length && <article className="card stack"><h2 className="feature-title">Internal notes</h2>{notes.data.map((note, i) =>
+      <div key={i}><p className="wrap-text">{note.note}</p><p className="tiny muted">{dateTime(note.created_at)}</p></div>)}</article>}
+    {profile.role === 'super_admin' && b.status !== 'cancelled' && <details className="card"><summary className="font-bold">Cancel booking</summary>
+      <StaffForm className="stack mt-4" action={cancelBooking.bind(null, id)} submit="Cancel booking">
+        <p className="notice">Cancellation voids the ticket. The event’s inventory release policy will be applied.</p>
+        <Area name="reason" title="Cancellation reason" required maxLength={2000} />
+      </StaffForm></details>}
+    {profile.role === 'super_admin' && canRefund && <details className="card"><summary className="font-bold">Record a manual refund</summary>
+      <StaffForm className="stack mt-4" action={recordRefund.bind(null, id)} submit="Record refund">
+        <p className="notice">Complete the refund manually before recording it here.</p>
+        <div className="grid-3"><Field title="Refund amount (₹)" name="amount" inputMode="decimal" required />
+          <Field title="Refund reference" name="reference" maxLength={180} required /><Field title="Refunded at (IST)" name="refunded_at" type="datetime-local" required /></div>
+        <Area title="Refund reason" name="reason" required maxLength={2000} />
+      </StaffForm></details>}
+  </>;
+}
+
+export async function TicketsAdmin({ search }: { search: Search }) {
+  const { db } = await requireStaff('tickets_read');
+  const q = first(search.q).toUpperCase().trim().replace(/[^A-Z0-9-]/g, '').slice(0, 45);
+  const page = Math.max(1, Number.parseInt(first(search.page), 10) || 1);
+  let query = db.from('tickets').select('id,booking_id,serial,permitted_guests,admitted_guests,voided_at,booking:bookings(name,reference,event_id,event:events(name))', { count: 'exact' })
+    .order('created_at', { ascending: false }).order('id').range((page - 1) * 25, page * 25 - 1);
+  if (q) query = query.like('serial', '%' + q + '%');
+  const result = await query;
+  errorIf(result.error);
+  const tickets = (result.data ?? []) as unknown as { id: string; booking_id: string; serial: string; permitted_guests: number; admitted_guests: number;
+    voided_at: string | null; booking: { name: string; event: { name: string } } }[];
+  return <>
+    <Heading title="Ticket management">Find an issued ticket and open its booking for print and sharing options.</Heading>
+    <form method="get" className="card filters"><Field title="Ticket serial or booking reference" name="q" type="search" defaultValue={q} />
+      <button className="button secondary">Search</button></form>
+    {tickets.length ? <div className="card table-scroll"><table><thead><tr><th>Ticket</th><th>Customer</th><th>Event</th><th>Attendance</th><th>Status</th></tr></thead><tbody>
+      {tickets.map((t) => <tr key={t.id}><td><Link href={'/admin/bookings/' + t.booking_id} className="text-link">{t.serial}</Link></td>
+        <td>{t.booking?.name}</td><td>{t.booking?.event?.name}</td><td>{t.admitted_guests} / {t.permitted_guests}</td>
+        <td><Status value={t.voided_at ? 'cancelled' : 'confirmed'} /></td></tr>)}
+    </tbody></table></div> : <Empty>No issued tickets match this search.</Empty>}
+    <div className="inline">
+      {page > 1 && <Link className="button secondary" href={searchUrl('/admin/tickets', search, { page: String(page - 1) })}>Previous</Link>}
+      {page * 25 < (result.count ?? 0) && <Link className="button secondary" href={searchUrl('/admin/tickets', search, { page: String(page + 1) })}>Next</Link>}
+    </div>
+  </>;
+}

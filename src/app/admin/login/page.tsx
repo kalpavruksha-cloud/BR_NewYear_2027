@@ -1,0 +1,26 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
+import { getStaff, staffHome } from '@/lib/auth';
+import { authConfigured } from '@/lib/supabase';
+import { LoginForm } from '@/components/staff-forms';
+import { imageFallback } from '@/lib/domain';
+
+export const metadata = { title: 'Staff sign in', robots: { index: false, follow: false } };
+export const dynamic = 'force-dynamic';
+
+export default async function StaffLogin() {
+  const staff = await getStaff();
+  if (staff) redirect(staffHome(staff.role));
+  return <main className="min-h-screen grid md:grid-cols-2">
+    <section className="on-dark bg-[#0b281f] flex flex-col justify-end min-h-52 p-8 md:p-14 bg-cover bg-center"
+      style={{ backgroundImage: 'linear-gradient(0deg,#091e16e8,#132e2160),url(' + imageFallback + ')' }}>
+      <p className="eyebrow">Kalpavruksha Group</p><div className="page-title mt-3">Brindavan Resto</div>
+    </section>
+    <section className="self-center mx-auto w-full max-w-xl px-7 py-12 stack">
+      <Link href="/" className="text-link tiny w-fit"><ArrowLeft size={16} /> Public site</Link>
+      <h1 className="page-title">Staff sign in</h1><p className="muted">Use your assigned staff account to manage events and bookings.</p>
+      <LoginForm configured={authConfigured()} />
+    </section>
+  </main>;
+}
