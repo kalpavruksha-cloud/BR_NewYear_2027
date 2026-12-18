@@ -197,6 +197,7 @@ textarea.control { min-height: 94px; resize: vertical; }
 .staff-pass-option .qty { flex-shrink: 0; }
 .staff-sale-choice { display: flex; align-items: center; gap: 9px; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); padding: 10px 11px; color: var(--pine); font-size: .88rem; font-weight: 750; }
 .staff-sale-choice:has(input:checked) { border-color: #86a293; background: #f3f8f3; }
+.staff-sale-choice:has(input:disabled) { color: var(--muted); cursor: not-allowed; }
 .staff-sale-choice input { accent-color: var(--pine); }
 .staff-optional summary { color: var(--pine); width: fit-content; font-weight: 750; font-size: .86rem; }
 .staff-next-action { border-left: 4px solid #7f9b89; }

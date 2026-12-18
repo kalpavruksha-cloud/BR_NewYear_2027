@@ -92,7 +92,7 @@ export async function NewDeskBooking({ search, complimentary = false }: { search
     {options.length > 1 && <EventPicker events={options} current={selected?.id} />}
     {view && selected ? complimentary ? <BookingForm key={selected.id} view={view} mode="complimentary" request={randomUUID()}
       action={createCounter.bind(null, selected.id, true)} images={Object.fromEntries(view.categories.map((c) => [c.id, artwork(c.image_path) ?? '']))} />
-      : <StaffBookingForm key={selected.id} view={view} request={randomUUID()} canSearchBookings={profile.role === 'super_admin'} />
+      : <StaffBookingForm key={selected.id} view={view} request={randomUUID()} administrator={profile.role === 'super_admin'} />
       : <Empty>{agent ? 'No events are available for bookings. Check with your administrator.'
         : 'Publish an event and add its passes to take bookings.'}</Empty>}
     {complimentary && <Link className="text-link tiny w-fit" href="/admin/bookings?source=complimentary">View complimentary booking history →</Link>}
@@ -131,11 +131,12 @@ export async function BookingDetail({ id }: { id: string }) {
   const ticketPath = link.data && b.status === 'confirmed' && b.event && b.event.status !== 'cancelled' && !t?.voided_at
     ? '/ticket/' + link.data : null;
   const guestCount = b.guests + (b.guests === 1 ? ' guest' : ' guests');
-  const holdMessage = bookingState === 'payment_pending'
-    ? 'Hi ' + b.name + ', we’ve reserved ' + b.guests + (b.guests === 1 ? ' place' : ' places')
-      + ' for your group at ' + b.event?.name + ' until '
-      + dateTime(reservation.data?.expires_at) + '. The total is ' + money(b.total_paise) + '. Open your private reservation to pay.'
-    : 'Hi ' + b.name + ', here is your private booking link for ' + b.event?.name + ' at Brindavan Resto.';
+  const awaitingPayment = bookingState === 'payment_pending';
+  const holdMessage = awaitingPayment
+    ? 'Hi ' + b.name + ', Brindavan Resto has reserved ' + guestCount + ' for ' + b.event?.name
+      + ' under booking ' + b.reference + '. Use this private link to pay ' + money(b.total_paise) + ' by '
+      + dateTime(reservation.data?.expires_at) + ' and submit your payment details.'
+    : 'Hi ' + b.name + ', here is the private link for booking ' + b.reference + ' at Brindavan Resto.';
   const attendance = t?.admitted_guests ? (t.admitted_guests === t.permitted_guests ? 'fully_checked_in' : 'partially_checked_in') : 'not_checked_in';
   const canRefund = b.status === 'cancelled' && payments.data?.mode !== 'complimentary' && Boolean(payments.data) && b.payment_status !== 'refunded';
   return <>
@@ -145,13 +146,13 @@ export async function BookingDetail({ id }: { id: string }) {
     </Heading>
     {shareHold && <section className="card stack staff-next-action">
       <div className="split">
-        <div><h2 className="feature-title inline"><Link2 size={21} /> {bookingState === 'payment_pending' ? 'Send reservation' : 'Private booking link'}</h2>
-          <p className="tiny muted mt-1">{bookingState === 'payment_pending' ? 'Hold ends ' + dateTime(reservation.data?.expires_at)
+        <div><h2 className="feature-title inline"><Link2 size={21} /> {awaitingPayment ? 'Payment link ready' : 'Private booking link'}</h2>
+          <p className="tiny muted mt-1">{awaitingPayment ? 'Hold ends ' + dateTime(reservation.data?.expires_at)
             : bookingState === 'expired' ? 'The hold has expired. The guest can use this link to submit proof of an earlier payment.' : 'The guest can use this link to check their status.'}</p>
         </div>
         <strong>{guestCount} · {money(b.total_paise)}</strong>
       </div>
-      <ShareWithGuest type="reservation" path={shareHold} bookingMobile={b.mobile} message={holdMessage} />
+      <ShareWithGuest type={awaitingPayment ? 'payment' : 'reservation'} path={shareHold} bookingMobile={b.mobile} message={holdMessage} />
       {canRecord && <details className="staff-optional"><summary>Record a received payment</summary>
         <RecordHoldCollection id={id} expired={expired} total={b.total_paise} />
       </details>}

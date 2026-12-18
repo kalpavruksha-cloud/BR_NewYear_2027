@@ -13,8 +13,12 @@ export async function SettingsAdmin({ payments = false }: { payments?: boolean }
     const result = await db.from('payment_settings').select('*').eq('id', true).single();
     errorIf(result.error);
     const p = result.data as PaymentSettings;
+    const paymentLinksReady = Boolean(p.qr_path && p.upi_id && p.display_name?.trim());
     return <>
       <Heading title="Payment settings">Set the restaurant’s existing UPI QR and booking hold policies.</Heading>
+      <p className={'notice ' + (paymentLinksReady ? 'success' : '')}>{paymentLinksReady
+        ? 'Private staff payment links are ready.'
+        : 'Save the official QR, UPI ID and account display name to enable private staff payment links.'}</p>
       <StaffForm action={saveSettings.bind(null, 'payment')} submit="Save payment settings" preserve>
         <div className="grid-2">
           <Field title="Official UPI QR" name="qr" type="file" accept={images} hint={p.qr_path ? 'An official QR is stored. Upload a replacement to update it.' : 'No QR uploaded. Use a JPEG, PNG or WEBP file.'} />

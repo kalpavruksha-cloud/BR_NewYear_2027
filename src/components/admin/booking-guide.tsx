@@ -16,13 +16,17 @@ export function BookingGuide({ role }: { role: Role }) {
       </ol>
     </section>
     <section className="card stack max-w-3xl">
-      <h2 className="feature-title">Reserve now and collect later</h2>
-      <p>When the event offers <strong>Hold for payment</strong>, select it and choose <strong>Save reservation</strong>. Send the private link on WhatsApp so the guest can pay before the hold expires.</p>
-      <p>Ask an administrator to review payment proof or record a payment on a saved reservation.</p>
+      <h2 className="feature-title">Send a payment link</h2>
+      <ol className="list-decimal space-y-3 pl-5">
+        <li>In <strong>New booking</strong>, enter the guest’s mobile and select tickets. Choose <strong>Send payment link</strong>, then <strong>Create payment link</strong>.</li>
+        <li>Select <strong>Send payment link on WhatsApp</strong> and tap <strong>Send</strong> in WhatsApp. The message shows the amount and hold deadline.</li>
+        <li>The guest opens the private link, accepts the terms, pays the restaurant by UPI and submits their transaction reference and screenshot. An administrator verifies the payment before the ticket is issued.</li>
+      </ol>
     </section>
     {role === 'super_admin' && <section className="card stack max-w-3xl">
       <h2 className="feature-title">Manage bookings</h2>
       <ul className="list-disc space-y-3 pl-5">
+        <li>Save the restaurant’s official QR, UPI ID and payee name in <Link href="/admin/payment-settings" className="text-link">Payment settings</Link> to enable private staff links.</li>
         <li>Search <Link href="/admin/bookings" className="text-link">Guest list</Link> by mobile, name or reference. Open the booking to edit guest details, record payment or cancel.</li>
         <li>Review guest UPI submissions in <Link href="/admin/payments" className="text-link">Payment verification</Link>. Match payment with the restaurant’s account before issuing a ticket.</li>
         <li>Use <Link href="/admin/events" className="text-link">Events</Link> to update the schedule and <Link href="/admin/ticket-categories" className="text-link">Ticket categories</Link> to change prices for new bookings.</li>

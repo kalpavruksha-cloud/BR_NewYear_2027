@@ -30,8 +30,8 @@ function CollectionFields({ total }: { total: number }) {
   </>;
 }
 
-export function StaffBookingForm({ view, request, canSearchBookings }: {
-  view: EventView; request: string; canSearchBookings: boolean;
+export function StaffBookingForm({ view, request, administrator }: {
+  view: EventView; request: string; administrator: boolean;
 }) {
   const [state, dispatch, pending] = useActionState(createStaffBooking.bind(null, view.event.id, request), {});
   const canHold = view.staff_reservations?.ready ?? false;
@@ -69,7 +69,7 @@ export function StaffBookingForm({ view, request, canSearchBookings }: {
           <Field title="Mobile number" name="mobile" required type="tel" maxLength={30} autoComplete="tel" hint="Used for WhatsApp"
             value={mobile} onChange={(event) => setMobile(event.target.value)} />
         </div>
-        {canSearchBookings && /^[6-9]\d{9}$/.test(phone) && <Link className="text-link tiny w-fit" href={'/admin/bookings?' + search} target="_blank" rel="noreferrer">
+        {administrator && /^[6-9]\d{9}$/.test(phone) && <Link className="text-link tiny w-fit" href={'/admin/bookings?' + search} target="_blank" rel="noreferrer">
           Check existing bookings for this mobile ↗
         </Link>}
         <details className="staff-optional"><summary>Add a note</summary>
@@ -108,17 +108,20 @@ export function StaffBookingForm({ view, request, canSearchBookings }: {
     <section className="card stack staff-sale-summary" aria-labelledby="staff-sale-heading">
       <h2 className="feature-title inline" id="staff-sale-heading"><Ticket size={21} /> Booking total</h2>
       <div className="staff-sale-total split" aria-live="polite"><span>{guests} {guests === 1 ? 'guest' : 'guests'}</span><strong>{money(total)}</strong></div>
-      {canHold ? <fieldset className="stack">
+      <fieldset className="stack" aria-describedby={canHold ? undefined : 'payment-link-setup'}>
         <legend className="font-bold mb-2">Payment</legend>
         <label className="staff-sale-choice">
-          <input type="radio" name="intent" value="hold" checked={hold} onChange={() => setIntent('hold')} />
-          <Clock3 size={18} /><span>Hold for payment</span>
+          <input type="radio" name="intent" value="hold" checked={hold} onChange={() => setIntent('hold')} disabled={!canHold} />
+          <Clock3 size={18} /><span>Send payment link</span>
         </label>
         <label className="staff-sale-choice">
           <input type="radio" name="intent" value="collected" checked={!hold} onChange={() => setIntent('collected')} />
           <Banknote size={18} /><span>Payment received</span>
         </label>
-      </fieldset> : <input type="hidden" name="intent" value="collected" />}
+      </fieldset>
+      {!canHold && <p className="notice tiny" id="payment-link-setup">{administrator
+        ? <><Link href="/admin/payment-settings" className="text-link">Finish UPI setup</Link> to send payment links.</>
+        : 'Ask an administrator to finish UPI setup for payment links.'}</p>}
       {hold ? <details className="staff-optional"><summary>Change the {holdMinutes}-minute hold</summary>
         <div className="mt-3"><Field title="Hold until (IST)" name="hold_until" type="datetime-local" max={localDateTime(end)} /></div>
       </details> : <CollectionFields total={total} />}
@@ -127,7 +130,7 @@ export function StaffBookingForm({ view, request, canSearchBookings }: {
       <ResultMessage value={state} />
       <button className="button" type="submit" disabled={pending || !guests}>
         {pending ? <LoaderCircle size={17} className="animate-spin" /> : hold ? <Send size={17} /> : <Ticket size={17} />}
-        {pending ? 'Saving booking…' : hold ? 'Save reservation' : 'Issue ticket'}
+        {pending ? 'Saving booking…' : hold ? 'Create payment link' : 'Issue ticket'}
       </button>
     </section>
   </form>;
