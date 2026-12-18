@@ -10,7 +10,7 @@ import { eventStates, isUuid, roles, type Result } from '@/lib/domain';
 import { actionError } from '@/lib/errors';
 import { serviceClient } from '@/lib/supabase';
 import { deleteUpload, formFile, MAX_IMAGE, uploadImage } from '@/lib/uploads';
-import { checked, dateInput, eventSlugFromName, formInteger, formText, formUrl, limited, paise } from '@/lib/validation';
+import { checked, dateInput, eventSaveIssue, eventSlugFromName, formInteger, formText, formUrl, limited, paise } from '@/lib/validation';
 
 const slugInput = z.string().max(100).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 const prefixInput = z.string().regex(/^BR-[A-Z0-9]{2,16}$/);
@@ -74,6 +74,14 @@ export async function saveEvent(id: string | null, _previous: Result, form: Form
     if (!prefix.success) throw new Error('Enter a booking reference prefix such as BR-EVENT.');
     if (!status.success) throw new Error('Choose an event status.');
     const name = limited(formText(form, 'name'), 160, 1);
+    const details = {
+      status: status.data, description: txt(form, 'description', 10000), venue: txt(form, 'venue', 200),
+      starts_at: dateInput(formText(form, 'starts_at')), ends_at: dateInput(formText(form, 'ends_at')), entry_opens_at: dateInput(formText(form, 'entry_opens_at')),
+      booking_opens_at: dateInput(formText(form, 'booking_opens_at')), booking_closes_at: dateInput(formText(form, 'booking_closes_at')),
+      capacity: formInteger(form, 'capacity', 1, 100000, true), terms: txt(form, 'terms', 12000),
+    };
+    const issue = eventSaveIssue(details);
+    if (issue) return { error: issue };
     const sections = sectionRows.safeParse(JSON.parse(formText(form, 'sections') || '[]'));
     const menu = menuRows.safeParse(JSON.parse(formText(form, 'menu') || '[]'));
     if (!sections.success || !menu.success) throw new Error('Add a title or name to each section, menu group and dish.');
@@ -83,13 +91,9 @@ export async function saveEvent(id: string | null, _previous: Result, form: Form
     const removed = new Set(form.getAll('remove_gallery').map(String));
     const gallery = existing.filter((image) => !removed.has(image));
     const patch = {
-      name, reference_prefix: prefix.data, status: status.data,
-      description: txt(form, 'description', 10000), venue: txt(form, 'venue', 200), address: txt(form, 'address', 600),
+      ...details, name, reference_prefix: prefix.data, address: txt(form, 'address', 600),
       contact_phone: txt(form, 'contact_phone', 35), maps_url: formUrl(formText(form, 'maps_url')),
-      starts_at: dateInput(formText(form, 'starts_at')), ends_at: dateInput(formText(form, 'ends_at')),
-      entry_opens_at: dateInput(formText(form, 'entry_opens_at')), booking_opens_at: dateInput(formText(form, 'booking_opens_at')),
-      booking_closes_at: dateInput(formText(form, 'booking_closes_at')), capacity: formInteger(form, 'capacity', 1, 100000, true),
-      terms: txt(form, 'terms', 12000), cancellation_policy: txt(form, 'cancellation_policy', 6000),
+      cancellation_policy: txt(form, 'cancellation_policy', 6000),
       refund_policy: txt(form, 'refund_policy', 6000), children_policy: txt(form, 'children_policy', 4000), parking_info: txt(form, 'parking_info', 4000),
       require_guest_breakdown: checked(form, 'require_guest_breakdown'), allow_corrections: checked(form, 'allow_corrections'),
       release_on_cancel: checked(form, 'release_on_cancel'), gallery_paths: gallery,

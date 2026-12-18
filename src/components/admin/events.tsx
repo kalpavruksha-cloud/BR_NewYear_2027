@@ -46,9 +46,9 @@ export async function EventEdit({ id, search, preview }: { id: string | null; se
     <Heading title={view ? view.event.name : 'New event'} action={id && <div className="inline">
       <Link className="button secondary" href={'/admin/events/' + id + '/preview'}>Preview event</Link>
       <Link className="button secondary" href={'/admin/ticket-categories?event=' + id}>Ticket categories</Link>
-    </div>}>Draft events are visible to authorised staff. Set the actual date, venue, capacity, description and terms before publication.</Heading>
+    </div>}>Choose Draft to save privately while you complete the event details. Published events need a description, schedule, venue, capacity and terms.</Heading>
     <Saved search={search} />
-    <EventEditor event={view?.event} sections={view?.sections ?? []} menu={view?.menu ?? []} action={saveEvent.bind(null, id)} />
+    <EventEditor key={id ?? 'new'} event={view?.event} sections={view?.sections ?? []} menu={view?.menu ?? []} action={saveEvent.bind(null, id)} />
     {id && <details className="card"><summary className="font-bold">Duplicate as a new draft</summary><div className="mt-4">
       <StaffForm className="stack" action={duplicateEvent.bind(null, id)} submit="Duplicate event">
         <p className="tiny muted">Set new dates and offer prices on the resulting draft.</p>

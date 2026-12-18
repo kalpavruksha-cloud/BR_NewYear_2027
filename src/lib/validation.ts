@@ -1,10 +1,42 @@
 import { z } from 'zod';
-import { bookingStates, first, httpsUrl, isUuid, paymentStates, sources, type Search } from './domain';
+import { bookingStates, first, httpsUrl, isUuid, paymentStates, sources, type Event, type Search } from './domain';
 
 export function eventSlugFromName(name: string) {
   return name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
     .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-/, '')
     .slice(0, 100).replace(/-$/, '') || 'event';
+}
+
+const publicationFields = [
+  ['description', 'Event description'],
+  ['capacity', 'Guest capacity'],
+  ['venue', 'Venue name'],
+  ['entry_opens_at', 'Entry opens'],
+  ['starts_at', 'Event starts'],
+  ['ends_at', 'Event closes'],
+  ['terms', 'Event terms and conditions'],
+] as const;
+const bookingWindowFields = [
+  ['booking_opens_at', 'Bookings open'],
+  ['booking_closes_at', 'Bookings close'],
+] as const;
+
+export function requiredEventFields(status: Event['status']) {
+  if (status === 'draft') return [];
+  return status === 'booking_open' ? [...publicationFields, ...bookingWindowFields] : publicationFields;
+}
+
+type EventSaveDetails = Pick<Event, 'status' | typeof publicationFields[number][0] | typeof bookingWindowFields[number][0]>;
+
+export function eventSaveIssue(event: EventSaveDetails) {
+  const missing = requiredEventFields(event.status).filter(([key]) => !event[key]).map(([, title]) => title);
+  if (missing.length) return 'Enter ' + missing.join(', ') + ' for this event status. Choose Draft to save incomplete details.';
+
+  const { starts_at: start, ends_at: end, entry_opens_at: entry, booking_opens_at: bookingStart, booking_closes_at: bookingEnd } = event;
+  if (start && end && Date.parse(end) <= Date.parse(start)) return 'Set Event closes to a date and time after Event starts.';
+  if (entry && start && Date.parse(entry) > Date.parse(start)) return 'Set Entry opens at or before Event starts.';
+  if (bookingStart && bookingEnd && Date.parse(bookingEnd) <= Date.parse(bookingStart)) return 'Set Bookings close to a date and time after Bookings open.';
+  if (bookingEnd && end && Date.parse(bookingEnd) > Date.parse(end)) return 'Set Bookings close at or before Event closes.';
 }
 
 export function normaliseMobile(value: string) {

@@ -4,6 +4,7 @@ import { startTransition, useActionState, useState, type ReactNode } from 'react
 import { changePassword, signIn } from '@/app/actions/auth';
 import { Area, Field, ResultMessage, Select, Submit, Toggle } from './ui';
 import { eventStates, label, localDateTime, type Category, type Event, type MenuGroup, type Result, type Section } from '@/lib/domain';
+import { requiredEventFields } from '@/lib/validation';
 
 export type FormAction = (previous: Result, data: FormData) => Promise<Result>;
 const images = 'image/jpeg,image/png,image/webp';
@@ -48,11 +49,13 @@ const displayParts = Object.keys(sectionLabels) as Section['kind'][];
 const uuid = () => globalThis.crypto.randomUUID();
 
 export function EventEditor({ event: e, sections, menu, action }: { event?: Event; sections: Section[]; menu: MenuGroup[]; action: FormAction }) {
+  const [status, setStatus] = useState<Event['status']>(e?.status ?? 'draft');
   const [parts, setParts] = useState<Row<Section>[]>(() => sections.map((section, i) => ({ ...section, key: 'section-' + i })));
   const [groups, setGroups] = useState<EditorMenu[]>(() => menu.map((group, i) => ({
     ...group, key: 'group-' + i, items: group.items.map((item, j) => ({ ...item, key: 'item-' + j })),
   })));
 
+  const required = new Set(requiredEventFields(status).map(([field]) => field));
   const updatePart = (key: string, changes: Partial<Section>) => setParts(parts.map((row) => row.key === key ? { ...row, ...changes } : row));
   const updateGroup = (key: string, changes: Partial<EditorMenu>) => setGroups(groups.map((row) => row.key === key ? { ...row, ...changes } : row));
   return <StaffForm action={action} submit="Save event" preserve>
@@ -62,19 +65,20 @@ export function EventEditor({ event: e, sections, menu, action }: { event?: Even
         <Field title="URL slug (optional)" name="slug" defaultValue={e?.slug} maxLength={100} pattern="[a-z0-9]+(-[a-z0-9]+)*"
           placeholder="new-year-dinner-2027" hint={e ? 'Leave blank to keep your current event link.' : 'Leave blank to create the event link from its name.'} />
         <Field title="Booking reference prefix" name="reference_prefix" defaultValue={e?.reference_prefix} placeholder="BR-EVENT" maxLength={19} required />
-        <Select title="Event status" name="status" value={e?.status ?? 'draft'} options={eventStates.map((status) => [status, label(status)])} />
-        <Field title="Guest capacity" name="capacity" type="number" min={1} max={100000} defaultValue={e?.capacity ?? ''} />
+        <Select title="Event status" name="status" value={status} options={eventStates.map((state) => [state, label(state)])}
+          onChange={(event) => setStatus(event.currentTarget.value as Event['status'])} />
+        <Field title="Guest capacity" name="capacity" type="number" min={1} max={100000} defaultValue={e?.capacity ?? ''} required={required.has('capacity')} />
         <Field title="Booking assistance phone" name="contact_phone" type="tel" defaultValue={e?.contact_phone ?? ''} maxLength={35} />
       </div>
-      <Area title="Event description" name="description" defaultValue={e?.description} />
+      <Area title="Event description" name="description" defaultValue={e?.description} required={required.has('description')} />
     </fieldset>
     <fieldset className="form-group stack"><legend>Date and venue (IST)</legend>
       <div className="grid-2">
         {([
           ['Entry opens', 'entry_opens_at'], ['Event starts', 'starts_at'], ['Event closes', 'ends_at'],
           ['Bookings open', 'booking_opens_at'], ['Bookings close', 'booking_closes_at'],
-        ] as const).map(([title, name]) => <Field key={name} title={title} name={name} type="datetime-local" defaultValue={localDateTime(e?.[name])} />)}
-        <Field title="Venue name" name="venue" defaultValue={e?.venue ?? ''} maxLength={200} />
+        ] as const).map(([title, name]) => <Field key={name} title={title} name={name} type="datetime-local" defaultValue={localDateTime(e?.[name])} required={required.has(name)} />)}
+        <Field title="Venue name" name="venue" defaultValue={e?.venue ?? ''} maxLength={200} required={required.has('venue')} />
         <Field title="Venue address" name="address" defaultValue={e?.address ?? ''} maxLength={600} />
         <Field title="Google Maps link" name="maps_url" type="url" defaultValue={e?.maps_url ?? ''} />
       </div>
@@ -122,7 +126,7 @@ export function EventEditor({ event: e, sections, menu, action }: { event?: Even
     <input type="hidden" name="sections" value={JSON.stringify(parts.map((row, i) => ({ ...row, display_order: i })))} />
     <input type="hidden" name="menu" value={JSON.stringify(groups.map((group, i) => ({ ...group, display_order: i, items: group.items.map((item, j) => ({ ...item, display_order: j })) })))} />
     <fieldset className="form-group stack"><legend>Policies</legend>
-      <Area title="Event terms and conditions" name="terms" maxLength={12000} defaultValue={e?.terms} />
+      <Area title="Event terms and conditions" name="terms" maxLength={12000} defaultValue={e?.terms} required={required.has('terms')} />
       <div className="grid-2">
         <Area title="Cancellation policy" name="cancellation_policy" maxLength={6000} defaultValue={e?.cancellation_policy} />
         <Area title="Refund policy" name="refund_policy" maxLength={6000} defaultValue={e?.refund_policy} />

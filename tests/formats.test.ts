@@ -8,7 +8,7 @@ import { RGBLuminanceSource, HybridBinarizer, BinaryBitmap, QRCodeReader } from 
 import { csv, excel } from '../src/lib/reports';
 import { blankOrganisation, bookingWhatsAppHref, ticketDownloadPath, ticketWhatsAppMessage, type Ticket } from '../src/lib/domain';
 import { entryCode, entryQrText } from '../src/lib/entry';
-import { checkoutSchema, eventSlugFromName, normaliseMobile, paise, queryFilters } from '../src/lib/validation';
+import { checkoutSchema, eventSaveIssue, eventSlugFromName, normaliseMobile, paise, queryFilters } from '../src/lib/validation';
 import { renderTicket } from '../src/lib/ticket-render';
 
 test('exact paise, Indian mobiles and inclusive IST report dates', () => {
@@ -37,6 +37,22 @@ test('event names produce valid URL slugs, including punctuation, accents and no
   assert.equal(eventSlugFromName('ಹೊಸ ವರ್ಷ'), 'event');
   const longSlug = eventSlugFromName('A'.repeat(99) + ' dinner');
   assert.equal(longSlug, 'a'.repeat(99));
+});
+
+test('event save validation identifies the missing publication details and allows an incomplete draft', () => {
+  const event = {
+    description: null, venue: 'Fixture venue', capacity: 10, terms: 'Present your ticket at entry.',
+    entry_opens_at: '2027-01-10T22:00:00+05:30', starts_at: '2027-01-10T22:00:00+05:30',
+    ends_at: '2027-01-11T01:00:00+05:30', booking_opens_at: null, booking_closes_at: null,
+  };
+  assert.match(eventSaveIssue({ ...event, status: 'published' }) ?? '', /Enter Event description/);
+  assert.equal(eventSaveIssue({ ...event, status: 'draft', venue: null, terms: null }), undefined);
+  assert.equal(eventSaveIssue({ ...event, status: 'published', description: 'Test booking event.' }), undefined);
+  assert.match(eventSaveIssue({ ...event, status: 'booking_open', description: 'Test booking event.' }) ?? '', /Bookings open, Bookings close/);
+  assert.match(eventSaveIssue({ ...event, status: 'draft', ends_at: '2027-01-10T01:00:00+05:30' }) ?? '', /Event closes.*after Event starts/);
+  assert.match(eventSaveIssue({ ...event, status: 'draft', entry_opens_at: '2027-01-11T00:00:00+05:30' }) ?? '', /Entry opens.*before Event starts/);
+  assert.match(eventSaveIssue({ ...event, status: 'draft', booking_opens_at: event.starts_at, booking_closes_at: event.starts_at }) ?? '', /Bookings close.*after Bookings open/);
+  assert.match(eventSaveIssue({ ...event, status: 'draft', booking_closes_at: '2027-01-11T02:00:00+05:30' }) ?? '', /Bookings close.*before Event closes/);
 });
 
 test('the booking WhatsApp message targets the registered Indian mobile and preserves the private link', () => {

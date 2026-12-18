@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useState, type ChangeEventHandler, type InputHTMLAttributes, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Check, Copy, LoaderCircle } from 'lucide-react';
 import { label, type Result } from '@/lib/domain';
@@ -26,10 +26,10 @@ export function Area({ title, name, defaultValue, required, maxLength = 10000 }:
   return <label className="field"><span>{title}</span><textarea className="control" name={name} defaultValue={defaultValue ?? ''} required={required} maxLength={maxLength} /></label>;
 }
 
-export function Select({ title, name, value, options, required }: {
-  title: string; name: string; value?: string; options: (readonly [string, string])[]; required?: boolean;
+export function Select({ title, name, value, options, required, onChange }: {
+  title: string; name: string; value?: string; options: (readonly [string, string])[]; required?: boolean; onChange?: ChangeEventHandler<HTMLSelectElement>;
 }) {
-  return <label className="field"><span>{title}</span><select className="control" name={name} defaultValue={value} required={required}>
+  return <label className="field"><span>{title}</span><select className="control" name={name} defaultValue={value} required={required} onChange={onChange}>
     {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
   </select></label>;
 }
