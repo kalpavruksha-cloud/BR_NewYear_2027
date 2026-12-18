@@ -7,7 +7,8 @@ export async function GET(request: Request, { params }: RouteContext<'/api/payme
   try {
     await rateLimit('qr-read', 70, 900);
     const booking = await getBooking(reference, search.get('token') ?? '');
-    if (!booking?.can_submit || booking.needs_exception || (booking.staff_reservation && !booking.terms_accepted)) {
+    if (!booking?.can_submit || !booking.payment.qr_path || booking.needs_exception || booking.status === 'expired'
+      || (booking.staff_reservation && !booking.terms_accepted)) {
       return new Response(null, { status: 404 });
     }
     const response = await serviceClient().storage.from('payment-qr').download(booking.payment.qr_path);

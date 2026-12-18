@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element -- approved artwork has a configured Storage origin */
 import type { ReactNode } from 'react';
 import { CalendarDays, MapPin, UsersRound } from 'lucide-react';
 import { dateTime, guestListStatus, money, type PublicBooking } from '@/lib/domain';
@@ -6,6 +5,7 @@ import { artwork } from '@/lib/supabase';
 import { getCatalog } from '@/lib/public-data';
 import { cover } from '@/components/public';
 import { Status } from '@/components/ui';
+import { RestaurantLogo } from '@/components/restaurant-logo';
 
 export async function ReservationInvitation({ booking, children }: { booking: PublicBooking; children?: ReactNode }) {
   const { organisation } = await getCatalog();
@@ -14,8 +14,7 @@ export async function ReservationInvitation({ booking, children }: { booking: Pu
   const held = booking.status === 'payment_pending';
   return <article className="reservation-invite">
     <header className="reservation-invite-header on-dark" style={{ backgroundImage: 'url(' + cover(event.banner_path) + ')' }}>
-      {logo && <img className="reservation-invite-logo" src={logo} alt="" />}
-      <p className="eyebrow">{organisation.name}</p>
+      <RestaurantLogo className="event-mark" src={logo} alt={organisation.name} />
       <h1 className="section-title">{event.name}</h1>
       <p className="tiny">Booking {booking.reference}</p>
     </header>

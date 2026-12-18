@@ -33,6 +33,7 @@ type Fixture = { id: string; slug: string; category: string; terms: string };
 type Reservation = { reference: string; token: string };
 type Lookup = { id: string; status: string; payment_status: string; ticket_token: string | null; can_submit: boolean;
   staff_reservation: boolean; terms_accepted: boolean; terms: string | null; terms_version: string | null;
+  payment: { upi_id: string | null; qr_path: string | null; display_name: string };
   items: { name: string; inclusions: string[]; unit_paise: number }[] };
 type Desk = { id: string; reference: string };
 
@@ -271,6 +272,48 @@ test('a staff hold works with public sales paused, and its private link carries 
     assert.equal(await scalar('select serial value from public.tickets where booking_id=$1', [held.id]), 'T-' + held.reference);
   } finally {
     await db.exec('update public.payment_settings set online_enabled=true');
+  }
+});
+
+test('an administrator can activate staff payment links with a UPI ID or QR and edits preserve issued links', async () => {
+  const event = await fixture(10);
+  const asAdmin = <T>(fn: () => Promise<T>) => asRole('authenticated', staff.admin, fn);
+  const settingsPatch = (patch: Record<string, unknown>) =>
+    scalar("select public.save_settings('payment',$1) value", [JSON.stringify(patch)]);
+  const save = (patch: Record<string, unknown>) => asAdmin(() => settingsPatch(patch));
+  const ready = () => asRole('authenticated', staff.desk, () => scalar<boolean>(
+    "select (public.staff_event($1)->'staff_reservations'->>'ready')::boolean value", [event.id],
+  ));
+  try {
+    await assert.rejects(asRole('authenticated', staff.desk, () => settingsPatch({ upi_id: 'agent@example' })), /FORBIDDEN/);
+    await save({ online_enabled: false, qr_path: null, upi_id: null, display_name: null });
+    assert.equal(await ready(), false);
+    await assert.rejects(staffHold(event), /ASSISTED_PAYMENTS_NOT_READY/);
+
+    await save({ upi_id: 'first-desk@example' });
+    assert.equal(await ready(), true);
+    const first = await invitation(await staffHold(event));
+    const idPayment = (await lookup(first))?.payment;
+    assert.equal(idPayment?.upi_id, 'first-desk@example');
+    assert.equal(idPayment?.qr_path, null);
+    assert.equal(idPayment?.display_name, 'Brindavan Resto');
+    await assert.rejects(reserve(event), /BOOKINGS_CLOSED/);
+    await assert.rejects(save({ online_enabled: true }), /PUBLIC_PAYMENTS_NOT_READY/);
+
+    await save({ qr_path: 'restaurant/test.png', upi_id: null, display_name: 'Scanner payee' });
+    assert.equal(await ready(), true);
+    const second = await invitation(await staffHold(event));
+    const qrPayment = (await lookup(second))?.payment;
+    assert.equal(qrPayment?.qr_path, 'restaurant/test.png');
+    assert.equal(qrPayment?.upi_id, null);
+    assert.equal(qrPayment?.display_name, 'Scanner payee');
+    await save({ upi_id: 'second-desk@example' });
+    const third = await invitation(await staffHold(event));
+    assert.equal((await lookup(third))?.payment.qr_path, null);
+    assert.deepEqual((await lookup(first))?.payment, idPayment);
+    assert.deepEqual((await lookup(second))?.payment, qrPayment);
+  } finally {
+    await save({ qr_path: 'restaurant/test.png', upi_id: 'devfixture@example', display_name: 'TEST FIXTURE', online_enabled: true });
   }
 });
 

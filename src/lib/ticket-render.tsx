@@ -32,7 +32,9 @@ function wrapped(text: string, width: number) {
 
 async function raster(input: Uint8Array | undefined, width: number, height: number, logo = false) {
   if (!input) return undefined;
-  const image = sharp(input, { limitInputPixels: 18_000_000 }).resize(width, height, { fit: logo ? 'contain' : 'cover' });
+  const image = sharp(input, { limitInputPixels: 18_000_000 }).resize(width, height, {
+    fit: logo ? 'contain' : 'cover', background: '#00000000',
+  });
   const bytes = logo ? await image.png().toBuffer() : await image.jpeg({ quality: 84 }).toBuffer();
   return (logo ? 'data:image/png;base64,' : 'data:image/jpeg;base64,') + bytes.toString('base64');
 }
@@ -41,10 +43,10 @@ async function renderCover(ticket: Ticket, physical: boolean, art: TicketArtwork
   const width = physical ? 1440 : 840;
   const eventLines = wrapped(ticket.event.name, physical ? 40 : 28);
   const titleSize = eventLines.length > 3 ? 33 : 44;
-  const bannerHeight = Math.max(physical ? 216 : 276, 120 + Math.ceil(eventLines.length * titleSize * 1.18));
+  const bannerHeight = Math.max(physical ? 224 : 276, 166 + Math.ceil(eventLines.length * titleSize * 1.18));
   const qr = await QRCode.toDataURL(entryQrText(ticket.entry_token), { width: 320, margin: 4, errorCorrectionLevel: 'M' });
   const banner = await raster(art.banner, width, bannerHeight);
-  const logo = await raster(art.logo, 58, 58, true);
+  const logo = await raster(art.logo, 196, 97, true);
   const phone = ticket.event.contact_phone || ticket.organisation.contact_phone;
   const customerLines = wrapped(ticket.customer, physical ? 46 : 35);
   const infoLines = [
@@ -64,10 +66,11 @@ async function renderCover(ticket: Ticket, physical: boolean, art: TicketArtwork
   const image = new ImageResponse(
     <div style={{ display: 'flex', flexDirection: 'column', width, height, backgroundColor: paper, color: ink }}>
       <div style={{ display: 'flex', flexDirection: 'column', position: 'relative', height: bannerHeight, flexShrink: 0, padding: physical ? '27px 48px' : '27px 42px', backgroundColor: ticket.organisation.primary_color, color: paper, justifyContent: 'center' }}>
-        {banner && <img src={banner} width={width} height={bannerHeight} style={{ position: 'absolute', inset: 0 }} alt="" />}
-        {banner && <div style={{ position: 'absolute', inset: 0, background: 'rgba(10,33,25,.73)' }} />}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 23, color: ticket.organisation.accent_color, fontWeight: 700 }}>
-          {logo && <img src={logo} width={48} height={48} alt="" />}{ticket.organisation.name}
+        {banner && <img src={banner} width={width} height={bannerHeight} style={{ position: 'absolute', left: 0, top: 0 }} alt="" />}
+        {banner && <div style={{ position: 'absolute', left: 0, top: 0, width, height: bannerHeight, backgroundColor: 'rgba(10,33,25,.56)' }} />}
+        <div style={{ position: 'absolute', left: 0, bottom: 0, width, height: 4, backgroundColor: '#b18c49' }} />
+        <div style={{ display: 'flex', alignItems: 'center', fontSize: 23, color: ticket.organisation.accent_color, fontWeight: 700 }}>
+          {logo ? <img src={logo} width={196} height={97} alt={ticket.organisation.name} /> : ticket.organisation.name}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', marginTop: 9, fontSize: titleSize, fontWeight: 700, lineHeight: 1.15 }}>
           {eventLines.map((line, i) => <div key={i} style={{ display: 'flex' }}>{line}</div>)}

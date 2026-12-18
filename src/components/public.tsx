@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowRight, CalendarDays, CircleHelp, MapPin, ShieldCheck, Ticket as TicketIcon, UserRound } from 'lucide-react';
 import { artwork } from '@/lib/supabase';
 import { dateLabel, httpsUrl, imageFallback, type Category, type EventSummary, type Organisation, money } from '@/lib/domain';
+import { RestaurantLogo } from './restaurant-logo';
 import { Status } from './ui';
 
 export { imageFallback };
@@ -11,9 +12,11 @@ export const contactHref = (phone: string) => 'tel:' + phone.replace(/[^\d+]/g, 
 
 export function Brand({ organisation }: { organisation: Organisation }) {
   const logo = artwork(organisation.logo_path);
-  return <Link href="/" className="brand">
-    {logo && <img src={logo} alt="" />}
-    <span><strong>{organisation.name}</strong>{organisation.group_name && <small>{organisation.group_name}</small>}</span>
+  return <Link href="/" className="brand" aria-label={organisation.name + ' home'}>
+    {logo ? <>
+      <RestaurantLogo src={logo} className="brand-upload" />
+      <span><strong>{organisation.name}</strong>{organisation.group_name && <small>{organisation.group_name}</small>}</span>
+    </> : <RestaurantLogo />}
   </Link>;
 }
 
@@ -70,7 +73,7 @@ export function HowToBook() {
     <p className="eyebrow">Reservations</p><h2 className="section-title">How to book</h2>
     <div className="grid-3 mt-2">
       <article className="card step-card"><TicketIcon size={25} /><h3 className="feature-title">Choose your passes</h3><p className="muted">Select an event and reserve tickets for your group.</p></article>
-      <article className="card step-card"><ShieldCheck size={25} /><h3 className="feature-title">Pay by UPI</h3><p className="muted">Pay with the restaurant’s QR code and submit your payment reference and screenshot for review.</p></article>
+      <article className="card step-card"><ShieldCheck size={25} /><h3 className="feature-title">Pay by UPI</h3><p className="muted">Use the restaurant’s payment details to pay, then submit your reference and screenshot for review.</p></article>
       <article className="card step-card"><CircleHelp size={25} /><h3 className="feature-title">Get your ticket</h3><p className="muted">Open your private booking link to download your ticket once payment is verified.</p></article>
     </div>
   </div></section>;

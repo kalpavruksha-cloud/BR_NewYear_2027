@@ -120,7 +120,7 @@ export function StaffBookingForm({ view, request, administrator }: {
         </label>
       </fieldset>
       {!canHold && <p className="notice tiny" id="payment-link-setup">{administrator
-        ? <><Link href="/admin/payment-settings" className="text-link">Finish UPI setup</Link> to send payment links.</>
+        ? <><Link href="/admin/payment-settings" className="text-link">Add a UPI ID or QR</Link> to send payment links.</>
         : 'Ask an administrator to finish UPI setup for payment links.'}</p>}
       {hold ? <details className="staff-optional"><summary>Change the {holdMinutes}-minute hold</summary>
         <div className="mt-3"><Field title="Hold until (IST)" name="hold_until" type="datetime-local" max={localDateTime(end)} /></div>

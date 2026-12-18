@@ -85,7 +85,10 @@ textarea.control { min-height: 94px; resize: vertical; }
 .public-header { position: relative; z-index: 10; background: #0b281f; color: #faf4e6; border-bottom: 1px solid #334a3c; }
 .nav-row { min-height: 78px; display: flex; justify-content: space-between; align-items: center; gap: 20px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; min-width: max-content; }
-.brand img { width: 44px; height: 44px; object-fit: contain; }
+.restaurant-logo { display: block; width: 146px; height: auto; object-fit: contain; }
+.brand .brand-upload { width: 44px; height: 44px; }
+.event-mark { width: 160px; max-width: 70%; height: 78px; object-position: left center; }
+.staff-login-logo { width: clamp(170px, 29vw, 360px); }
 .brand strong { display: block; font: 600 clamp(1.24rem, 2.2vw, 1.82rem)/1.05 var(--serif); letter-spacing: -.035em; }
 .brand small { display: block; color: var(--gold); font-size: .58rem; font-weight: 800; letter-spacing: .23em; margin-top: 6px; text-transform: uppercase; }
 .nav-row .brand { min-width: 0; }
@@ -149,7 +152,7 @@ textarea.control { min-height: 94px; resize: vertical; }
 .qr-card { width: fit-content; padding: 10px; background: white; border: 1px solid var(--line); border-radius: 8px; }
 .qr-card img { width: 226px; max-width: 100%; object-fit: contain; }
 .ticket-shell { max-width: 720px; margin: auto; overflow: hidden; border-radius: 12px; border: 1px solid #b7b1a0; background: var(--paper); }
-.ticket-banner { padding: 30px; background: #113427 center/cover no-repeat; color: #fff8e9; position: relative; isolation: isolate; }
+.ticket-banner { padding: clamp(24px, 5vw, 38px); background: #113427 center/cover no-repeat; color: #fff8e9; position: relative; isolation: isolate; border-bottom: 3px solid #b18c49; }
 .ticket-banner::after { content: ""; background: #0a251dd6; position: absolute; inset: 0; z-index: -1; }
 .ticket-body { padding: clamp(17px,4vw,33px); display: grid; gap: 18px; }
 .ticket-body .qr-card { margin-inline: auto; }
@@ -157,18 +160,18 @@ textarea.control { min-height: 94px; resize: vertical; }
 .reservation-invite-header { position: relative; isolation: isolate; display: grid; gap: 12px; padding: clamp(23px,5vw,42px); background: var(--forest) center / cover no-repeat; }
 .reservation-invite-header::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg,#0b281ff2,#0c2319a6); }
 .reservation-invite-header .section-title { max-width: 23ch; }
-.reservation-invite-logo { width: 60px; height: 60px; object-fit: contain; }
 .reservation-invite-body { padding: clamp(18px,4vw,32px); overflow-wrap: anywhere; }
 .reservation-invite-facts { display: flex; flex-wrap: wrap; gap: 10px 20px; color: var(--muted); }
 .reservation-invite-facts li { display: inline-flex; align-items: center; gap: 8px; }
 .reservation-invite-total { border-radius: 6px; background: #eeeadd; padding: 12px 16px; border-left: 3px solid #a87831; }
 .reservation-invite-total > div:first-child strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.guest-payment-heading { background: linear-gradient(110deg, #103a2d, #254d3c); border-radius: 8px; padding: 16px 18px; }
+.guest-payment-heading > strong { font-size: 1.65rem; color: #ffe1a2; font-variant-numeric: tabular-nums; }
 
 .admin-shell { min-height: 100vh; display: grid; grid-template-columns: 240px minmax(0,1fr); background: #f2f4ee; }
 .admin-shell.collapsed { grid-template-columns: 68px minmax(0,1fr); }
 .admin-side { background: #103326; color: #f4f3e8; padding: 22px 12px; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 0; height: 100dvh; overflow-y: auto; }
 .admin-side .brand { margin: 4px 8px 12px; }
-.admin-side .brand strong { font-size: 1.37rem; }
 .admin-side nav { display: grid; gap: 2px; }
 .admin-side a:not(.brand), .admin-side button { display: flex; align-items: center; text-decoration: none; gap: 9px; text-align: left; width: 100%; padding: 8px 10px; min-height: 39px; border-radius: 6px; font-size: .85rem; }
 .admin-side a:hover, .admin-side button:hover, .admin-side a[aria-current] { background: #2a4e3f; }
@@ -177,6 +180,10 @@ textarea.control { min-height: 94px; resize: vertical; }
 .admin-heading { font: 600 clamp(1.9rem,3vw,2.7rem)/1.1 var(--serif); margin: 0; letter-spacing: -.035em; }
 .admin-subtitle { margin-top: 7px; color: var(--muted); }
 .admin-shell .card { background: #fff; }
+.payment-settings-banner { background: linear-gradient(112deg, #103a2d, #254c3b); border: 1px solid #345d48; border-radius: 12px; padding: clamp(16px, 3vw, 26px); }
+.payment-settings-banner > div { flex: 1 1 255px; }
+.payment-settings-banner .restaurant-logo { width: 128px; }
+.payment-method-panel { border: 1px solid #dbe5dc; border-radius: 8px; padding: 16px; background: #f8faf6; }
 .guest-search .field:first-child { flex-grow: 3; }
 .guest-list-views { display: flex; flex-wrap: wrap; gap: 7px; }
 .guest-list-views a { border: 1px solid var(--line); border-radius: 999px; padding: 7px 13px; background: #fff; color: var(--pine); font-size: .84rem; font-weight: 750; }
@@ -225,7 +232,8 @@ textarea.control { min-height: 94px; resize: vertical; }
   .main-nav { display: none; }
   .nav-row { min-height: 64px; gap: 9px; }
   .nav-row .button { padding-inline: 11px; font-size: .81rem; min-height: 40px; }
-  .nav-row .brand img { width: 32px; height: 32px; }
+  .nav-row .restaurant-logo { width: 110px; }
+  .nav-row .brand .brand-upload { width: 32px; height: 32px; }
   .wrap, .mhold { width: min(100% - 32px,1292px); }
   .site-hero { min-height: 510px; background-position: 60% center; }
   .site-hero::after { background: linear-gradient(90deg,#061d13ed,#081a12ba 52%,#071a1152); }
@@ -244,18 +252,19 @@ textarea.control { min-height: 94px; resize: vertical; }
   .admin-shell, .admin-shell.collapsed { grid-template-columns: minmax(0,1fr); }
   .admin-side { position: static; height: auto; padding: 8px 12px; gap: 5px; }
   .admin-side .brand { margin: 4px 8px; }
+  .admin-side .restaurant-logo { width: 106px; }
   .admin-side nav { display: flex; flex-wrap: wrap; gap: 3px; }
   .admin-side nav a:not(.brand) { width: auto; }
   .admin-shell.collapsed .admin-side nav { display: none; }
   .admin-shell.collapsed .admin-side { display: flex; flex-direction: row; justify-content: space-between; flex-wrap: wrap; align-items: center; }
-  .admin-shell.collapsed .admin-side .brand, .admin-shell.collapsed .admin-side .brand span { display: inline-flex; }
-  .admin-shell.collapsed .admin-side .brand span { flex-direction: column; }
+  .admin-shell.collapsed .admin-side .brand { display: inline-flex; }
   .admin-shell.collapsed .admin-side .collapsed-label { display: inline; }
   .admin-shell.collapsed .admin-side button { width: fit-content; }
 }
 
 @media (max-width: 480px) {
   .nav-row { flex-wrap: wrap; padding-block: 10px; }
+  .nav-row .nav-actions svg { display: none; }
 }
 @media (max-width: 520px) {
   .grid-2 { grid-template-columns: 1fr; }

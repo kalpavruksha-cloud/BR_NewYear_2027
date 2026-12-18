@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { signOut } from '@/app/actions/auth';
 import type { Role, Staff } from '@/lib/domain';
+import { RestaurantLogo } from './restaurant-logo';
 
 const items: { href: string; name: string; icon: typeof Ticket; roles: Role[] }[] = [
   { href: '/admin/bookings', name: 'Guest list', icon: ClipboardList, roles: ['event_manager'] },
@@ -46,7 +47,7 @@ export function StaffFrame({ staff, roleLabel, children }: { staff: Staff; roleL
   return <div className={'admin-shell' + (collapsed ? ' collapsed' : '')}>
     <a href="#staff-content" className="skip button">Skip to content</a>
     <aside className="admin-side">
-      <Link href="/" className="brand"><span><strong>Brindavan Resto</strong><small>Staff portal</small></span></Link>
+      <Link href="/" className="brand" aria-label="Brindavan Resto home"><RestaurantLogo /></Link>
       <button type="button" onClick={() => setPreference(!collapsed)} aria-expanded={!collapsed} aria-controls="staff-navigation" aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}>
         <Menu size={18} /><span>Navigation</span><span className="collapsed-label">Show navigation</span>
       </button>

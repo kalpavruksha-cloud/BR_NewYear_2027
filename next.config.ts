@@ -2,7 +2,7 @@ import type { NextConfig } from 'next';
 
 const config: NextConfig = {
   poweredByHeader: false,
-  outputFileTracingIncludes: { '/api/tickets/\\[token\\]/download': ['./public/evening-at-brindavan.webp'] },
+  outputFileTracingIncludes: { '/api/tickets/\\[token\\]/download': ['./public/evening-at-brindavan.webp', './public/brindavan.png'] },
   experimental: { serverActions: { bodySizeLimit: '4mb' } },
   async headers() {
     const privateResponse = [

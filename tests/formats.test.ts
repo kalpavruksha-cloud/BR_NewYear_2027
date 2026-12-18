@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { unzipSync, strFromU8 } from 'fflate';
 import { RGBLuminanceSource, HybridBinarizer, BinaryBitmap, QRCodeReader } from '@zxing/library';
 import { csv, excel } from '../src/lib/reports';
-import { blankOrganisation, bookingWhatsAppHref, type Ticket } from '../src/lib/domain';
+import { blankOrganisation, bookingWhatsAppHref, ticketDownloadPath, ticketWhatsAppMessage, type Ticket } from '../src/lib/domain';
 import { entryCode, entryQrText } from '../src/lib/entry';
 import { checkoutSchema, normaliseMobile, paise, queryFilters } from '../src/lib/validation';
 import { renderTicket } from '../src/lib/ticket-render';
@@ -39,6 +39,20 @@ test('the booking WhatsApp message targets the registered Indian mobile and pres
   assert.equal(link.searchParams.get('text'), message);
 });
 
+test('a WhatsApp ticket message contains a private ticket page and a direct PDF link', () => {
+  const origin = 'https://example.test';
+  const token = '8e'.repeat(32);
+  const path = '/ticket/' + token;
+  const pdf = ticketDownloadPath(token);
+  const message = ticketWhatsAppMessage('Your tickets are ready.', path, pdf, origin);
+  const url = new URL(bookingWhatsAppHref('9876543210', message));
+  assert.equal(url.pathname, '/919876543210');
+  assert.equal(url.searchParams.get('text'), [
+    'Your tickets are ready.', 'View ticket\n' + origin + path,
+    'Download ticket PDF\n' + origin + '/api/tickets/' + token + '/download?format=pdf',
+  ].join('\n\n'));
+});
+
 const ticket: Ticket = {
   valid:true, source:'online', serial:'T-BR-NY27-000001', reference:'BR-NY27-000001', customer:'Development Test Guest',
   guest_count:2, entry_token:'8e'.repeat(32), created_at:'2026-12-10T13:00:00Z', terms:'Development terms. Present this pass at entry.',
@@ -56,7 +70,8 @@ const ticket: Ticket = {
 
 test('digital PNG and PDF render, physical PDF is landscape and the rendered QR contains only the entry token', { timeout: 90000 }, async () => {
   const banner = await readFile('public/evening-at-brindavan.webp');
-  const png = await renderTicket(ticket,'png',{banner});
+  const logo = await readFile('public/brindavan.png');
+  const png = await renderTicket(ticket,'png',{banner, logo});
   const image = sharp(png);
   const meta = await image.metadata();
   assert.equal(meta.format,'png');
@@ -69,8 +84,8 @@ test('digital PNG and PDF render, physical PDF is landscape and the rendered QR 
   assert.equal(entryCode(read),ticket.entry_token);
   assert.equal(entryCode('upi://pay?pa=test@example'),null);
   const [pdf, physical] = await Promise.all([
-    renderTicket(ticket,'pdf',{banner}).then((bytes) => PDFDocument.load(bytes)),
-    renderTicket(ticket,'print',{banner}).then((bytes) => PDFDocument.load(bytes)),
+    renderTicket(ticket,'pdf',{banner, logo}).then((bytes) => PDFDocument.load(bytes)),
+    renderTicket(ticket,'print',{banner, logo}).then((bytes) => PDFDocument.load(bytes)),
   ]);
   assert.ok(pdf.getPage(0).getHeight()>pdf.getPage(0).getWidth());
   assert.ok(physical.getPage(0).getWidth()>physical.getPage(0).getHeight());

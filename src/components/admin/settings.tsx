@@ -1,8 +1,10 @@
 import Link from 'next/link';
+import { ArrowUpRight, QrCode, Wallet } from 'lucide-react';
 import { saveSettings, saveStaff } from '@/app/actions/admin';
 import { requireStaff, roleName } from '@/lib/auth';
 import { dateTime, first, label, roles, type Organisation, type PaymentSettings, type Search, type Staff } from '@/lib/domain';
 import { StaffForm, PasswordEditor } from '@/components/staff-forms';
+import { RestaurantLogo } from '@/components/restaurant-logo';
 import { Area, Field, Select, Status, Toggle } from '@/components/ui';
 import { Empty, Heading, errorIf, searchUrl } from './common';
 
@@ -13,25 +15,51 @@ export async function SettingsAdmin({ payments = false }: { payments?: boolean }
     const result = await db.from('payment_settings').select('*').eq('id', true).single();
     errorIf(result.error);
     const p = result.data as PaymentSettings;
-    const paymentLinksReady = Boolean(p.qr_path && p.upi_id && p.display_name?.trim());
+    const paymentLinksReady = Boolean(p.qr_path || p.upi_id);
     return <>
-      <Heading title="Payment settings">Set the restaurant’s existing UPI QR and booking hold policies.</Heading>
-      <p className={'notice ' + (paymentLinksReady ? 'success' : '')}>{paymentLinksReady
-        ? 'Private staff payment links are ready.'
-        : 'Save the official QR, UPI ID and account display name to enable private staff payment links.'}</p>
-      <StaffForm action={saveSettings.bind(null, 'payment')} submit="Save payment settings" preserve>
+      <Heading title="Payment settings">Choose where guests pay when staff send a booking link.</Heading>
+      <section className="payment-settings-banner on-dark split max-w-4xl" aria-label="Payment link status">
+        <div className="stack gap-2">
+          <Status value={paymentLinksReady ? 'active' : 'payment_pending'} text={paymentLinksReady ? 'Payment links active' : 'Setup required'} />
+          <p className="muted">{paymentLinksReady
+            ? 'Staff can send private payment links from New booking.'
+            : 'Save the restaurant’s UPI ID or upload its official QR to activate staff payment links.'}</p>
+        </div>
+        <RestaurantLogo />
+      </section>
+      <StaffForm action={saveSettings.bind(null, 'payment')} submit="Save payment settings" preserve className="card stack max-w-4xl">
+        <h2 className="feature-title inline"><Wallet size={21} /> Restaurant payment details</h2>
         <div className="grid-2">
-          <Field title="Official UPI QR" name="qr" type="file" accept={images} hint={p.qr_path ? 'An official QR is stored. Upload a replacement to update it.' : 'No QR uploaded. Use a JPEG, PNG or WEBP file.'} />
-          <Field title="UPI ID" name="upi_id" defaultValue={p.upi_id ?? ''} maxLength={120} />
-          <Field title="Account display name" name="display_name" defaultValue={p.display_name ?? ''} maxLength={120} />
-          <Field title="Initial reservation (minutes)" name="reservation_minutes" type="number" required min={2} max={120} defaultValue={p.reservation_minutes} />
-          <Field title="Hold after on-time proof (minutes)" name="review_hold_minutes" type="number" required min={0} max={1440} defaultValue={p.review_hold_minutes} />
-          <Field title="Maximum screenshot size (KiB)" name="limit_kib" type="number" required min={64} max={3072} defaultValue={p.screenshot_limit_bytes / 1024} />
+          <div className="payment-method-panel stack">
+            <Field title="UPI ID" name="upi_id" defaultValue={p.upi_id ?? ''} maxLength={120} autoComplete="off"
+              placeholder="name@bank" hint={p.qr_path ? 'Changing the UPI ID clears the stored QR unless you upload a replacement.' : 'Enter the restaurant’s UPI ID to accept payments without a QR image.'} />
+            <Field title="Payee name (optional)" name="display_name" defaultValue={p.display_name ?? ''} maxLength={120}
+              hint="Defaults to the restaurant name. Enter the name guests will see in their UPI app." />
+          </div>
+          <div className="payment-method-panel stack">
+            <Field key={p.qr_path ?? 'new-qr'} title="Official UPI QR" name="qr" type="file" accept={images}
+              hint="Upload the restaurant’s reusable QR as a JPEG, PNG or WEBP. If you enter a UPI ID, use the one on the QR." />
+            {p.qr_path && <>
+              <a href="/api/staff/payment-qr" target="_blank" rel="noreferrer" className="text-link tiny w-fit"><QrCode size={16} /> View saved QR <ArrowUpRight size={14} /></a>
+              <Toggle key={p.qr_path} name="remove_qr">Remove the saved QR for new links</Toggle>
+            </>}
+          </div>
         </div>
         <Area title="Payment instructions" name="instructions" defaultValue={p.instructions} maxLength={6000} />
-        {p.qr_path && <Toggle name="remove_qr">Remove the current QR for future bookings</Toggle>}
-        <Toggle name="deep_link_enabled" on={p.deep_link_enabled}>Show the Open UPI app button</Toggle>
-        <Toggle name="online_enabled" on={p.online_enabled}>Enable online reservations for events with open bookings</Toggle>
+        <p className="tiny muted">Updates apply to new payment links. Links already sent keep the payment details saved with their booking.</p>
+        <details className="staff-optional border-t border-[#dee3da] pt-3">
+          <summary>Online checkout and hold settings</summary>
+          <div className="stack mt-3">
+            <div className="grid-2">
+              <Field title="Initial reservation (minutes)" name="reservation_minutes" type="number" required min={2} max={120} defaultValue={p.reservation_minutes} />
+              <Field title="Hold after on-time proof (minutes)" name="review_hold_minutes" type="number" required min={0} max={1440} defaultValue={p.review_hold_minutes} />
+              <Field title="Maximum screenshot size (KiB)" name="limit_kib" type="number" required min={64} max={3072} defaultValue={p.screenshot_limit_bytes / 1024} />
+            </div>
+            <Toggle name="deep_link_enabled" on={p.deep_link_enabled}>Show Open UPI app when a QR and UPI ID are both saved</Toggle>
+            <Toggle name="online_enabled" on={p.online_enabled}>Enable public checkout for events with open bookings</Toggle>
+            <p className="tiny muted">Public checkout requires a QR, UPI ID and payee name.</p>
+          </div>
+        </details>
       </StaffForm>
     </>;
   }

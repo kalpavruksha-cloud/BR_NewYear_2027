@@ -140,8 +140,12 @@ export async function saveSettings(area: 'organisation' | 'payment', _previous: 
         logo_path: await attach(form, 'logo', 'brand', uploads) ?? (checked(form, 'remove_logo') ? null : undefined),
       };
     } else {
+      const upiId = txt(form, 'upi_id', 120);
+      if (upiId && !/^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$/.test(upiId)) {
+        throw new Error('Enter a valid UPI ID in the form name@bank.');
+      }
       patch = {
-        upi_id: txt(form, 'upi_id', 120), display_name: txt(form, 'display_name', 120), instructions: txt(form, 'instructions', 6000),
+        upi_id: upiId, display_name: txt(form, 'display_name', 120), instructions: txt(form, 'instructions', 6000),
         online_enabled: checked(form, 'online_enabled'), deep_link_enabled: checked(form, 'deep_link_enabled'),
         reservation_minutes: formInteger(form, 'reservation_minutes', 2, 120, false),
         review_hold_minutes: formInteger(form, 'review_hold_minutes', 0, 1440, false),
@@ -151,26 +155,35 @@ export async function saveSettings(area: 'organisation' | 'payment', _previous: 
     }
     const result = await db.rpc('save_settings', { area, patch });
     if (result.error) throw result.error;
-  } catch (error) { await cleanup(uploads, error); return { error: actionError(error, 'Settings could not be saved. Online booking requires the official QR, UPI ID and account name.') }; }
+  } catch (error) { await cleanup(uploads, error); return { error: actionError(error, 'Settings could not be saved. Please try again.') }; }
   revalidatePath('/admin/settings');
   revalidatePath('/admin/payment-settings');
+  if (area === 'payment') revalidatePath('/admin/bookings/new');
   revalidatePath('/');
   return { success: 'Settings saved.' };
 }
 
 export async function paymentDecision(id: string, _previous: Result, form: FormData): Promise<Result> {
-  const { db } = await requireStaff('payments_review');
+  const { db, profile } = await requireStaff('payments_review');
+  const decision = formText(form, 'decision');
+  let bookingId: string | undefined;
   try {
-    const decision = formText(form, 'decision');
     const result = await db.rpc('review_payment', {
       submission_key: id, decision, amount_paise: decision === 'verified' ? paise(formText(form, 'amount')) : null,
       independently_verified: checked(form, 'verified'), accept_exception: checked(form, 'exception'),
       note: txt(form, 'note', 2000), received_time: dateInput(formText(form, 'received_time')),
     });
     if (result.error) throw result.error;
-    revalidatePath('/admin/payments');
-    return { success: decision === 'verified' ? 'Payment verified and ticket issued.' : 'Payment decision recorded.' };
+    if (decision === 'verified' && profile.role === 'super_admin' && isUuid(result.data?.booking_id ?? '')) {
+      bookingId = result.data.booking_id;
+    }
   } catch (error) { return { error: actionError(error) }; }
+  revalidatePath('/admin/payments');
+  if (bookingId) {
+    revalidatePath('/admin/bookings');
+    redirect('/admin/bookings/' + bookingId);
+  }
+  return { success: decision === 'verified' ? 'Payment verified and ticket issued.' : 'Payment decision recorded.' };
 }
 
 export async function addPaymentNote(id: string, _previous: Result, form: FormData): Promise<Result> {

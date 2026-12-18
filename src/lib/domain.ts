@@ -52,7 +52,7 @@ export type PublicBooking = {
   event: Pick<Event,'name' | 'slug' | 'starts_at' | 'ends_at' | 'venue' | 'contact_phone' | 'banner_path' | 'logo_path'>;
   ticket_token: string | null; staff_reservation: boolean; terms_accepted: boolean;
   terms: string | null; terms_version: string | null;
-  payment: { upi_id: string; display_name: string; instructions: string | null; qr_path: string; deep_link_enabled: boolean; screenshot_limit_bytes: number };
+  payment: { upi_id: string | null; display_name: string; instructions: string | null; qr_path: string | null; deep_link_enabled: boolean; screenshot_limit_bytes: number };
 };
 export type Ticket = {
   event: Event; organisation: Organisation; serial: string; reference: string; customer: string; guest_count: number;
@@ -84,11 +84,18 @@ export const reservationLink = (reference: string, token: string) => '/payment/'
 export const statusLink = (reference: string, token: string) => '/booking-status?' + new URLSearchParams({ reference, token });
 export const bookingWhatsAppHref = (bookingMobile: string, text: string) =>
   'https://wa.me/91' + bookingMobile + '?' + new URLSearchParams({ text });
+export const ticketDownloadPath = (token: string, format: 'pdf' | 'png' | 'print' = 'pdf') =>
+  '/api/tickets/' + encodeURIComponent(token) + '/download?format=' + format;
+export function ticketWhatsAppMessage(message: string, path: string, pdfPath: string, origin: string) {
+  return message + '\n\nView ticket\n' + new URL(path, origin).href
+    + '\n\nDownload ticket PDF\n' + new URL(pdfPath, origin).href;
+}
 export const isToken = (value: string) => /^[0-9a-f]{64}$/.test(value);
 export const isReference = (value: string) => /^BR-[A-Z0-9]{2,16}-[0-9]{6,19}$/.test(value);
 export const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 export const first = (value: string | string[] | undefined) => typeof value === 'string' ? value : '';
 export const imageFallback = '/evening-at-brindavan.webp';
+export const restaurantLogo = '/brindavan.png';
 
 export function httpsUrl(value: string | null | undefined) {
   if (!value) return undefined;

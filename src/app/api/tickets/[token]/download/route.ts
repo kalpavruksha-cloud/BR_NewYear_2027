@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { isToken } from '@/lib/domain';
+import { imageFallback, isToken, restaurantLogo } from '@/lib/domain';
 import { getTicket } from '@/lib/public-data';
 import { rateLimit, serviceClient } from '@/lib/supabase';
 import { renderTicket } from '@/lib/ticket-render';
@@ -25,8 +25,11 @@ export async function GET(request: Request, { params }: RouteContext<'/api/ticke
     const [banner, logo] = await Promise.all([
       artworkImage(ticket.event.banner_path), artworkImage(ticket.event.logo_path || ticket.organisation.logo_path),
     ]);
-    const defaultArt = banner ? undefined : await readFile(path.join(process.cwd(), 'public', 'evening-at-brindavan.webp')).catch(() => undefined);
-    const bytes = await renderTicket(ticket, format, { banner: banner ?? defaultArt, logo });
+    const [defaultArt, defaultLogo] = await Promise.all([
+      banner ? undefined : readFile(path.join(process.cwd(), 'public', imageFallback.slice(1))).catch(() => undefined),
+      logo ? undefined : readFile(path.join(process.cwd(), 'public', restaurantLogo.slice(1))),
+    ]);
+    const bytes = await renderTicket(ticket, format, { banner: banner ?? defaultArt, logo: logo ?? defaultLogo });
     return new Response(new Uint8Array(bytes), { headers: {
       'Content-Type': format === 'png' ? 'image/png' : 'application/pdf',
       'Content-Disposition': (format === 'print' ? 'inline' : 'attachment') + '; filename="' + ticket.serial

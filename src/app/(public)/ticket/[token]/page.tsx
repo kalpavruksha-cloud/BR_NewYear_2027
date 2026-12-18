@@ -3,11 +3,12 @@ import QRCode from 'qrcode';
 import { Download, Printer, Ticket as TicketIcon } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { entryQrText } from '@/lib/entry';
-import { dateTime } from '@/lib/domain';
+import { dateTime, ticketDownloadPath } from '@/lib/domain';
 import { getTicket } from '@/lib/public-data';
 import { contactHref, cover } from '@/components/public';
 import { Status } from '@/components/ui';
 import { TicketShare } from '@/components/ticket-share';
+import { RestaurantLogo } from '@/components/restaurant-logo';
 import { artwork } from '@/lib/supabase';
 
 export const metadata = { title: 'Event ticket', robots: { index: false, follow: false } };
@@ -17,7 +18,7 @@ export default async function TicketPage({ params }: PageProps<'/ticket/[token]'
   const ticket = await getTicket(token);
   if (!ticket) notFound();
   const path = '/ticket/' + token;
-  const api = '/api/tickets/' + token + '/download';
+  const pdfPath = ticketDownloadPath(token);
   const { event, organisation } = ticket;
   const phone = event.contact_phone || organisation.contact_phone;
   const logo = artwork(event.logo_path || organisation.logo_path);
@@ -25,8 +26,7 @@ export default async function TicketPage({ params }: PageProps<'/ticket/[token]'
   return <section className="mhold section-compact stack">
     <div className="ticket-shell w-full">
       <header className="ticket-banner stack" style={{ backgroundImage: 'url(' + cover(event.banner_path) + ')' }}>
-        {logo && <img src={logo} alt="" width={62} height={62} className="object-contain" />}
-        <p className="eyebrow !text-[#efd39b]">{organisation.name}</p>
+        <RestaurantLogo className="event-mark" src={logo} alt={organisation.name} />
         <h1 className="page-title">{event.name}</h1>
         <p className="inline"><TicketIcon size={17} /> {ticket.serial}</p>
       </header>
@@ -51,10 +51,10 @@ export default async function TicketPage({ params }: PageProps<'/ticket/[token]'
       </div>
     </div>
     {ticket.valid && <div className="inline print-hide">
-      <a className="button" href={api + '?format=pdf'}><Download size={16} /> Download PDF</a>
-      <a className="button secondary" href={api + '?format=png'}><Download size={16} /> Download PNG</a>
-      <a className="button secondary" href={api + '?format=print'} target="_blank" rel="noreferrer"><Printer size={16} /> Print ticket</a>
-      <TicketShare path={path} serial={ticket.serial} />
+      <a className="button" href={pdfPath}><Download size={16} /> Download PDF</a>
+      <a className="button secondary" href={ticketDownloadPath(token, 'png')}><Download size={16} /> Download PNG</a>
+      <a className="button secondary" href={ticketDownloadPath(token, 'print')} target="_blank" rel="noreferrer"><Printer size={16} /> Print ticket</a>
+      <TicketShare path={path} pdfPath={pdfPath} serial={ticket.serial} />
     </div>}
   </section>;
 }
