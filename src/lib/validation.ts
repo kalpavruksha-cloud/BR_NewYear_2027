@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { bookingStates, first, httpsUrl, isUuid, paymentStates, sources, type Search } from './domain';
 
+export function eventSlugFromName(name: string) {
+  return name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-/, '')
+    .slice(0, 100).replace(/-$/, '') || 'event';
+}
+
 export function normaliseMobile(value: string) {
   return value.replace(/[\s()-]/g, '').replace(/^(?:\+91|0091)(?=[6-9]\d{9}$)/, '');
 }

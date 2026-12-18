@@ -1,5 +1,7 @@
 'use server';
 
+import { randomUUID } from 'node:crypto';
+import type { PostgrestSingleResponse } from '@supabase/supabase-js';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
@@ -8,7 +10,7 @@ import { eventStates, isUuid, roles, type Result } from '@/lib/domain';
 import { actionError } from '@/lib/errors';
 import { serviceClient } from '@/lib/supabase';
 import { deleteUpload, formFile, MAX_IMAGE, uploadImage } from '@/lib/uploads';
-import { checked, dateInput, formInteger, formText, formUrl, limited, paise } from '@/lib/validation';
+import { checked, dateInput, eventSlugFromName, formInteger, formText, formUrl, limited, paise } from '@/lib/validation';
 
 const slugInput = z.string().max(100).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 const prefixInput = z.string().regex(/^BR-[A-Z0-9]{2,16}$/);
@@ -22,6 +24,28 @@ const menuRows = z.array(dish.extend({ items: z.array(dish).max(100) })).max(50)
 type Bucket = 'event-artwork' | 'payment-qr';
 type Upload = { bucket: Bucket; path: string };
 const txt = (form: FormData, key: string, max: number) => limited(formText(form, key), max) || null;
+
+function optionalEventSlug(form: FormData) {
+  const value = formText(form, 'slug');
+  if (!value) return undefined;
+  const slug = slugInput.safeParse(value);
+  if (!slug.success) throw new Error('Enter lowercase letters, numbers and hyphens for the URL slug, or leave it blank.');
+  return slug.data;
+}
+
+async function saveWithEventSlug(name: string, slug: string | undefined,
+  save: (candidate: string) => PromiseLike<PostgrestSingleResponse<string>>,
+) {
+  const base = slug ?? eventSlugFromName(name);
+  let result = await save(base);
+  if (result.error?.code === '23505' && result.error.message.includes('"events_slug_key"')) {
+    if (slug) throw new Error('Choose a different URL slug. Another event already uses this one.');
+    const suffix = '-' + randomUUID().slice(0, 8);
+    result = await save(base.slice(0, 100 - suffix.length).replace(/-$/, '') + suffix);
+  }
+  if (result.error) throw result.error;
+  return result.data;
+}
 
 async function attach(form: FormData, name: string, folder: string, uploads: Upload[], bucket: Bucket = 'event-artwork') {
   const file = formFile(form, name);
@@ -44,20 +68,22 @@ export async function saveEvent(id: string | null, _previous: Result, form: Form
   const uploads: Upload[] = [];
   let saved: string;
   try {
-    const slug = slugInput.safeParse(formText(form, 'slug'));
+    const slug = optionalEventSlug(form);
     const prefix = prefixInput.safeParse(formText(form, 'reference_prefix').toUpperCase());
     const status = z.enum(eventStates).safeParse(formText(form, 'status'));
-    if (!slug.success || !prefix.success || !status.success) throw new Error('Check the event slug, status and BR- reference prefix.');
+    if (!prefix.success) throw new Error('Enter a booking reference prefix such as BR-EVENT.');
+    if (!status.success) throw new Error('Choose an event status.');
+    const name = limited(formText(form, 'name'), 160, 1);
     const sections = sectionRows.safeParse(JSON.parse(formText(form, 'sections') || '[]'));
     const menu = menuRows.safeParse(JSON.parse(formText(form, 'menu') || '[]'));
     if (!sections.success || !menu.success) throw new Error('Add a title or name to each section, menu group and dish.');
-    const current = id ? await db.from('events').select('gallery_paths').eq('id', id).single() : null;
+    const current = id ? await db.from('events').select('gallery_paths,slug').eq('id', id).single() : null;
     if (current?.error) throw current.error;
     const existing = (current?.data?.gallery_paths ?? []) as string[];
     const removed = new Set(form.getAll('remove_gallery').map(String));
     const gallery = existing.filter((image) => !removed.has(image));
     const patch = {
-      name: limited(formText(form, 'name'), 160, 1), slug: slug.data, reference_prefix: prefix.data, status: status.data,
+      name, reference_prefix: prefix.data, status: status.data,
       description: txt(form, 'description', 10000), venue: txt(form, 'venue', 200), address: txt(form, 'address', 600),
       contact_phone: txt(form, 'contact_phone', 35), maps_url: formUrl(formText(form, 'maps_url')),
       starts_at: dateInput(formText(form, 'starts_at')), ends_at: dateInput(formText(form, 'ends_at')),
@@ -73,9 +99,9 @@ export async function saveEvent(id: string | null, _previous: Result, form: Form
     const galleryImage = await attach(form, 'gallery', 'gallery', uploads);
     if (galleryImage) gallery.push(galleryImage);
     if (gallery.length > 24) throw new Error('Remove a gallery image before adding another. The limit is 24.');
-    const result = await db.rpc('save_event', { event_key: id, patch, sections: sections.data, menu: menu.data });
-    if (result.error) throw result.error;
-    saved = result.data;
+    saved = await saveWithEventSlug(name, slug ?? current?.data?.slug, (candidate) =>
+      db.rpc('save_event', { event_key: id, patch: { ...patch, slug: candidate }, sections: sections.data, menu: menu.data }),
+    );
   } catch (error) {
     await cleanup(uploads, error);
     return { error: actionError(error, 'Event could not be saved. Check the required publication fields and date order.') };
@@ -86,14 +112,19 @@ export async function saveEvent(id: string | null, _previous: Result, form: Form
 
 export async function duplicateEvent(id: string, _previous: Result, form: FormData): Promise<Result> {
   const { db } = await requireStaff('event_write');
-  const slug = slugInput.safeParse(formText(form, 'slug'));
-  const prefix = prefixInput.safeParse(formText(form, 'reference_prefix').toUpperCase());
-  if (!slug.success || !prefix.success) return { error: 'Check the new event slug and BR- reference prefix.' };
-  const result = await db.rpc('duplicate_event', {
-    event_key: id, new_name: formText(form, 'name'), new_slug: slug.data, new_prefix: prefix.data,
-  });
-  if (result.error) return { error: actionError(result.error) };
-  redirect('/admin/events/' + result.data + '?saved=1');
+  let saved: string;
+  try {
+    const slug = optionalEventSlug(form);
+    const name = limited(formText(form, 'name'), 160, 1);
+    const prefix = prefixInput.safeParse(formText(form, 'reference_prefix').toUpperCase());
+    if (!prefix.success) throw new Error('Enter a booking reference prefix such as BR-EVENT.');
+    saved = await saveWithEventSlug(name, slug, (candidate) =>
+      db.rpc('duplicate_event', { event_key: id, new_name: name, new_slug: candidate, new_prefix: prefix.data }),
+    );
+  } catch (error) {
+    return { error: actionError(error) };
+  }
+  redirect('/admin/events/' + saved + '?saved=1');
 }
 
 export async function saveCategory(eventId: string, id: string | null, _previous: Result, form: FormData): Promise<Result> {

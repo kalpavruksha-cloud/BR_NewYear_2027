@@ -8,7 +8,7 @@ import { RGBLuminanceSource, HybridBinarizer, BinaryBitmap, QRCodeReader } from 
 import { csv, excel } from '../src/lib/reports';
 import { blankOrganisation, bookingWhatsAppHref, ticketDownloadPath, ticketWhatsAppMessage, type Ticket } from '../src/lib/domain';
 import { entryCode, entryQrText } from '../src/lib/entry';
-import { checkoutSchema, normaliseMobile, paise, queryFilters } from '../src/lib/validation';
+import { checkoutSchema, eventSlugFromName, normaliseMobile, paise, queryFilters } from '../src/lib/validation';
 import { renderTicket } from '../src/lib/ticket-render';
 
 test('exact paise, Indian mobiles and inclusive IST report dates', () => {
@@ -29,6 +29,14 @@ test('exports preserve text without executing spreadsheet formulas', () => {
   assert.match(sheet, /&lt;&amp;/);
   assert.match(sheet, /<v>99\.09<\/v>/);
   assert.doesNotMatch(sheet, /<f>/);
+});
+
+test('event names produce valid URL slugs, including punctuation, accents and non-Latin names', () => {
+  assert.equal(eventSlugFromName(" New Year’s Dinner & Dance 2027! "), 'new-years-dinner-dance-2027');
+  assert.equal(eventSlugFromName('Café Brindavan'), 'cafe-brindavan');
+  assert.equal(eventSlugFromName('ಹೊಸ ವರ್ಷ'), 'event');
+  const longSlug = eventSlugFromName('A'.repeat(99) + ' dinner');
+  assert.equal(longSlug, 'a'.repeat(99));
 });
 
 test('the booking WhatsApp message targets the registered Indian mobile and preserves the private link', () => {

@@ -59,7 +59,8 @@ export function EventEditor({ event: e, sections, menu, action }: { event?: Even
     <fieldset className="form-group stack"><legend>Event details</legend>
       <div className="grid-2">
         <Field title="Event name" name="name" defaultValue={e?.name} maxLength={160} required />
-        <Field title="URL slug" name="slug" defaultValue={e?.slug} maxLength={100} pattern="[a-z0-9]+(-[a-z0-9]+)*" required />
+        <Field title="URL slug (optional)" name="slug" defaultValue={e?.slug} maxLength={100} pattern="[a-z0-9]+(-[a-z0-9]+)*"
+          placeholder="new-year-dinner-2027" hint={e ? 'Leave blank to keep your current event link.' : 'Leave blank to create the event link from its name.'} />
         <Field title="Booking reference prefix" name="reference_prefix" defaultValue={e?.reference_prefix} placeholder="BR-EVENT" maxLength={19} required />
         <Select title="Event status" name="status" value={e?.status ?? 'draft'} options={eventStates.map((status) => [status, label(status)])} />
         <Field title="Guest capacity" name="capacity" type="number" min={1} max={100000} defaultValue={e?.capacity ?? ''} />

@@ -53,7 +53,8 @@ export async function EventEdit({ id, search, preview }: { id: string | null; se
       <StaffForm className="stack" action={duplicateEvent.bind(null, id)} submit="Duplicate event">
         <p className="tiny muted">Set new dates and offer prices on the resulting draft.</p>
         <div className="grid-3"><Field title="Name for the new event" name="name" required maxLength={160} />
-          <Field title="New URL slug" name="slug" required maxLength={100} /><Field title="Reference prefix" name="reference_prefix" placeholder="BR-EVENT" required maxLength={19} /></div>
+          <Field title="New URL slug (optional)" name="slug" maxLength={100} pattern="[a-z0-9]+(-[a-z0-9]+)*"
+            hint="Leave blank to create the event link from its name." /><Field title="Reference prefix" name="reference_prefix" placeholder="BR-EVENT" required maxLength={19} /></div>
       </StaffForm></div></details>}
   </>;
 }
