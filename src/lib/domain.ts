@@ -82,6 +82,8 @@ export const guestListStatus = (value: string) =>
   value === 'payment_pending' ? 'On hold' : value === 'under_verification' ? 'Payment to verify' : label(value);
 export const reservationLink = (reference: string, token: string) => '/payment/' + encodeURIComponent(reference) + '?token=' + encodeURIComponent(token);
 export const statusLink = (reference: string, token: string) => '/booking-status?' + new URLSearchParams({ reference, token });
+export const bookingWhatsAppHref = (bookingMobile: string, text: string) =>
+  'https://wa.me/91' + bookingMobile + '?' + new URLSearchParams({ text });
 export const isToken = (value: string) => /^[0-9a-f]{64}$/.test(value);
 export const isReference = (value: string) => /^BR-[A-Z0-9]{2,16}-[0-9]{6,19}$/.test(value);
 export const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);

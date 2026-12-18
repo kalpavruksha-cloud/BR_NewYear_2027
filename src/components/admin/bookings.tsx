@@ -83,13 +83,16 @@ export async function NewDeskBooking({ search, complimentary = false }: { search
   const view = result?.data as EventView | undefined;
   return <>
     <Heading title={complimentary ? 'Complimentary passes' : 'New booking'}
-      action={!complimentary && !agent && <Link href="/admin/bookings" className="text-link tiny">← Guest list</Link>}>
+      action={!complimentary && <div className="inline tiny">
+        <Link href="/admin/guide" className="text-link">Booking guide</Link>
+        {!agent && <Link href="/admin/bookings" className="text-link">Guest list</Link>}
+      </div>}>
       {complimentary ? 'Issue an authorised complimentary ticket using the event’s shared capacity.' : selected?.name}
     </Heading>
     {options.length > 1 && <EventPicker events={options} current={selected?.id} />}
     {view && selected ? complimentary ? <BookingForm key={selected.id} view={view} mode="complimentary" request={randomUUID()}
       action={createCounter.bind(null, selected.id, true)} images={Object.fromEntries(view.categories.map((c) => [c.id, artwork(c.image_path) ?? '']))} />
-      : <StaffBookingForm key={selected.id} view={view} request={randomUUID()} />
+      : <StaffBookingForm key={selected.id} view={view} request={randomUUID()} canSearchBookings={profile.role === 'super_admin'} />
       : <Empty>{agent ? 'No events are available for bookings. Check with your administrator.'
         : 'Publish an event and add its passes to take bookings.'}</Empty>}
     {complimentary && <Link className="text-link tiny w-fit" href="/admin/bookings?source=complimentary">View complimentary booking history →</Link>}
@@ -127,7 +130,6 @@ export async function BookingDetail({ id }: { id: string }) {
   const canRecord = canManage && shareHold && ['payment_pending', 'expired'].includes(b.status);
   const ticketPath = link.data && b.status === 'confirmed' && b.event && b.event.status !== 'cancelled' && !t?.voided_at
     ? '/ticket/' + link.data : null;
-  const mobile = b.whatsapp || b.mobile;
   const guestCount = b.guests + (b.guests === 1 ? ' guest' : ' guests');
   const holdMessage = bookingState === 'payment_pending'
     ? 'Hi ' + b.name + ', we’ve reserved ' + b.guests + (b.guests === 1 ? ' place' : ' places')
@@ -149,7 +151,7 @@ export async function BookingDetail({ id }: { id: string }) {
         </div>
         <strong>{guestCount} · {money(b.total_paise)}</strong>
       </div>
-      <ShareWithGuest type="reservation" path={shareHold} mobile={mobile} message={holdMessage} />
+      <ShareWithGuest type="reservation" path={shareHold} bookingMobile={b.mobile} message={holdMessage} />
       {canRecord && <details className="staff-optional"><summary>Record a received payment</summary>
         <RecordHoldCollection id={id} expired={expired} total={b.total_paise} />
       </details>}
@@ -158,13 +160,13 @@ export async function BookingDetail({ id }: { id: string }) {
       <div className="split"><div><h2 className="feature-title inline"><Ticket size={21} /> Ticket ready</h2>
         <p className="tiny muted mt-1">{guestCount} · {t?.serial}</p></div>
         <Link className="button secondary" href={ticketPath}>View & print ticket <ArrowUpRight size={17} /></Link></div>
-      {canBook && <ShareWithGuest type="ticket" path={ticketPath} mobile={mobile}
-        message={'Hi ' + b.name + ', your booking for ' + guestCount + ' at ' + b.event?.name
+      {canBook && <ShareWithGuest type="ticket" path={ticketPath} bookingMobile={b.mobile}
+        message={'Hi ' + b.name + ', booking ' + b.reference + ' for ' + guestCount + ' at ' + b.event?.name
           + ' is confirmed. Open this ticket to find your entry QR.'} />}
     </section>}
     <div className="grid-2">
       <article className="card stack"><h2 className="feature-title">Customer</h2><p><strong>{b.name}</strong><br />{b.mobile}{b.email && <><br />{b.email}</>}</p>
-        {b.whatsapp && <p>WhatsApp {b.whatsapp}</p>}{b.requirements && <p className="wrap-text muted">{b.requirements}</p>}
+        {b.whatsapp && <p>Alternate WhatsApp {b.whatsapp}</p>}{b.requirements && <p className="wrap-text muted">{b.requirements}</p>}
         <p>{b.guests} guests{b.adults !== null && ' · ' + b.adults + ' adults, ' + b.children + ' children'}</p>
         <div className="inline"><Status value={b.payment_status} />{t && <Status value={attendance} />}</div>
       </article>
@@ -183,7 +185,7 @@ export async function BookingDetail({ id }: { id: string }) {
         <div className="grid-2">
           <Field title="Guest name" name="name" defaultValue={b.name} minLength={2} maxLength={120} required />
           <Field title="Mobile" name="mobile" type="tel" defaultValue={b.mobile} maxLength={30} required />
-          <Field title="WhatsApp" name="whatsapp" type="tel" defaultValue={b.whatsapp ?? ''} maxLength={30} />
+          <Field title="Alternate WhatsApp" name="whatsapp" type="tel" defaultValue={b.whatsapp ?? ''} maxLength={30} />
           <Field title="Email" name="email" type="email" defaultValue={b.email ?? ''} maxLength={254} />
         </div>
         <Area title="Guest requirements" name="requirements" defaultValue={b.requirements ?? ''} maxLength={2000} />

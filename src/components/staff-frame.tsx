@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
 import {
-  Activity, BarChart3, CalendarDays, ClipboardList, DoorOpen, Gift, House, LayoutDashboard, LogOut,
+  Activity, BarChart3, BookOpen, CalendarDays, ClipboardList, DoorOpen, Gift, House, LayoutDashboard, LogOut,
   Menu, Plus, ScanLine, Settings, Tags, Ticket, UserRound, UsersRound, Wallet,
 } from 'lucide-react';
 import { signOut } from '@/app/actions/auth';
@@ -13,6 +13,7 @@ import type { Role, Staff } from '@/lib/domain';
 const items: { href: string; name: string; icon: typeof Ticket; roles: Role[] }[] = [
   { href: '/admin/bookings', name: 'Guest list', icon: ClipboardList, roles: ['event_manager'] },
   { href: '/admin/bookings/new', name: 'New booking', icon: Plus, roles: ['booking_staff'] },
+  { href: '/admin/guide', name: 'Booking guide', icon: BookOpen, roles: ['booking_staff'] },
   { href: '/admin/dashboard', name: 'Dashboard', icon: LayoutDashboard, roles: ['event_manager'] },
   { href: '/admin/events', name: 'Events', icon: CalendarDays, roles: ['event_manager'] },
   { href: '/admin/payments', name: 'Payment verification', icon: Wallet, roles: ['payment_verifier'] },

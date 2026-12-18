@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { unzipSync, strFromU8 } from 'fflate';
 import { RGBLuminanceSource, HybridBinarizer, BinaryBitmap, QRCodeReader } from '@zxing/library';
 import { csv, excel } from '../src/lib/reports';
-import { blankOrganisation, type Ticket } from '../src/lib/domain';
+import { blankOrganisation, bookingWhatsAppHref, type Ticket } from '../src/lib/domain';
 import { entryCode, entryQrText } from '../src/lib/entry';
 import { checkoutSchema, normaliseMobile, paise, queryFilters } from '../src/lib/validation';
 import { renderTicket } from '../src/lib/ticket-render';
@@ -29,6 +29,14 @@ test('exports preserve text without executing spreadsheet formulas', () => {
   assert.match(sheet, /&lt;&amp;/);
   assert.match(sheet, /<v>99\.09<\/v>/);
   assert.doesNotMatch(sheet, /<f>/);
+});
+
+test('the booking WhatsApp message targets the registered Indian mobile and preserves the private link', () => {
+  const message = 'Your booking is ready\nhttps://example.test/payment/BR-NY27-000001?token=abc&source=desk';
+  const link = new URL(bookingWhatsAppHref(normaliseMobile('+91 98765 43210'), message));
+  assert.equal(link.origin, 'https://wa.me');
+  assert.equal(link.pathname, '/919876543210');
+  assert.equal(link.searchParams.get('text'), message);
 });
 
 const ticket: Ticket = {

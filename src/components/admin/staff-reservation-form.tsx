@@ -8,24 +8,31 @@ import { localDateTime, money, type EventView } from '@/lib/domain';
 import { normaliseMobile } from '@/lib/validation';
 import { Area, Field, ResultMessage, Toggle } from '@/components/ui';
 
-function CollectionFields() {
+function CollectionFields({ total }: { total: number }) {
   const [method, setMethod] = useState('cash');
+  const [verifiedTotal, setVerifiedTotal] = useState<number | null>(null);
   return <>
     <div className="grid-2">
       <label className="field"><span>Payment method</span><select className="control" name="mode"
-        value={method} onChange={(event) => setMethod(event.target.value)}>
+        value={method} onChange={(event) => {
+          setMethod(event.target.value);
+          setVerifiedTotal(null);
+        }}>
         <option value="cash">Cash</option><option value="upi">UPI</option><option value="other">Other</option>
       </select></label>
-      <Field title="Amount received (₹)" name="received" inputMode="decimal" maxLength={14} required />
       {method === 'upi' && <Field title="UPI transaction reference" name="utr" minLength={6} maxLength={35} required autoCapitalize="characters" />}
     </div>
-    <label className="check"><input name="verified" type="checkbox" required />
-      <span>I have checked that the restaurant received this payment.</span>
+    <input type="hidden" name="received" value={(total / 100).toFixed(2)} />
+    <label className="check"><input name="verified" type="checkbox" required checked={verifiedTotal === total}
+      onChange={(event) => setVerifiedTotal(event.target.checked ? total : null)} />
+      <span>I checked that the restaurant received {money(total)}.</span>
     </label>
   </>;
 }
 
-export function StaffBookingForm({ view, request }: { view: EventView; request: string }) {
+export function StaffBookingForm({ view, request, canSearchBookings }: {
+  view: EventView; request: string; canSearchBookings: boolean;
+}) {
   const [state, dispatch, pending] = useActionState(createStaffBooking.bind(null, view.event.id, request), {});
   const canHold = view.staff_reservations?.ready ?? false;
   const [intent, setIntent] = useState<'hold' | 'collected'>(canHold ? 'hold' : 'collected');
@@ -38,39 +45,39 @@ export function StaffBookingForm({ view, request }: { view: EventView; request: 
   const adultMinimum = sum((category) => category.adults_per_ticket);
   const childMinimum = sum((category) => category.children_per_ticket);
   const total = sum((category) => category.current_paise);
-  const regularTotal = sum((category) => category.price_paise);
   const guestBreakdown = view.event.require_guest_breakdown && adultMinimum + childMinimum < guests;
   const end = view.event.ends_at ?? view.read_at;
-  const deadline = localDateTime(new Date(Math.min(
-    Date.parse(end), Date.parse(view.read_at) + (view.staff_reservations?.hold_minutes ?? 20) * 60000,
-  )).toISOString());
+  const holdMinutes = view.staff_reservations?.hold_minutes ?? 20;
   const phone = normaliseMobile(mobile);
   const search = new URLSearchParams({ q: phone, event: view.event.id });
-  const hold = intent === 'hold';
+  const hold = canHold && intent === 'hold';
 
   return <form className="staff-sale-grid" action={dispatch} onSubmit={(event) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    if (hold && !data.get('hold_until')) {
+      const deadline = new Date(Math.min(Date.parse(end), Date.now() + holdMinutes * 60000));
+      data.set('hold_until', localDateTime(deadline.toISOString()));
+    }
     startTransition(() => dispatch(data));
   }}>
     <div className="stack">
       <section className="card stack" aria-labelledby="guest-details">
         <h2 className="feature-title" id="guest-details">Guest details</h2>
         <div className="grid-2">
-          <Field title="Name for the booking" name="name" required minLength={2} maxLength={120} autoComplete="name" />
-          <Field title="Mobile number" name="mobile" required type="tel" maxLength={30} autoComplete="tel"
+          <Field title="Guest name" name="name" required minLength={2} maxLength={120} autoComplete="name" />
+          <Field title="Mobile number" name="mobile" required type="tel" maxLength={30} autoComplete="tel" hint="Used for WhatsApp"
             value={mobile} onChange={(event) => setMobile(event.target.value)} />
         </div>
-        {/^[6-9]\d{9}$/.test(phone) && <Link className="text-link tiny w-fit" href={'/admin/bookings?' + search} target="_blank" rel="noreferrer">
+        {canSearchBookings && /^[6-9]\d{9}$/.test(phone) && <Link className="text-link tiny w-fit" href={'/admin/bookings?' + search} target="_blank" rel="noreferrer">
           Check existing bookings for this mobile ↗
         </Link>}
-        <details className="staff-optional"><summary>Different WhatsApp number or a note</summary><div className="grid-2 mt-3">
-          <Field title="WhatsApp number" name="whatsapp" type="tel" maxLength={30} />
-          <Area title="Booking notes" name="requirements" maxLength={2000} />
-        </div></details>
+        <details className="staff-optional"><summary>Add a note</summary>
+          <div className="mt-3"><Area title="Guest requirements" name="requirements" maxLength={2000} /></div>
+        </details>
       </section>
       <section className="card stack" aria-labelledby="staff-pass-heading">
-        <div className="split"><h2 className="feature-title" id="staff-pass-heading">Choose passes</h2>
+        <div className="split"><h2 className="feature-title" id="staff-pass-heading">Choose tickets</h2>
           <span className="tag good">{view.available_guests} guest places available</span></div>
         {!view.categories.length && <p className="muted">There are no active passes for this event.</p>}
         {view.categories.map((category) => {
@@ -101,28 +108,26 @@ export function StaffBookingForm({ view, request }: { view: EventView; request: 
     <section className="card stack staff-sale-summary" aria-labelledby="staff-sale-heading">
       <h2 className="feature-title inline" id="staff-sale-heading"><Ticket size={21} /> Booking total</h2>
       <div className="staff-sale-total split" aria-live="polite"><span>{guests} {guests === 1 ? 'guest' : 'guests'}</span><strong>{money(total)}</strong></div>
-      {regularTotal > total && <p className="muted tiny">Includes {money(regularTotal - total)} in pass discounts.</p>}
-      <fieldset className="stack">
+      {canHold ? <fieldset className="stack">
         <legend className="font-bold mb-2">Payment</legend>
         <label className="staff-sale-choice">
-          <input type="radio" name="intent" value="hold" checked={hold} onChange={() => setIntent('hold')} disabled={!canHold} />
+          <input type="radio" name="intent" value="hold" checked={hold} onChange={() => setIntent('hold')} />
           <Clock3 size={18} /><span>Hold for payment</span>
         </label>
         <label className="staff-sale-choice">
           <input type="radio" name="intent" value="collected" checked={!hold} onChange={() => setIntent('collected')} />
           <Banknote size={18} /><span>Payment received</span>
         </label>
-      </fieldset>
-      {!canHold && <p className="notice tiny">Ask an administrator to set the official UPI QR and account details to enable private payment links.</p>}
-      {hold ? <Field title="Hold until (IST)" name="hold_until" type="datetime-local" defaultValue={deadline}
-        max={localDateTime(end)} required hint="Places return to availability when the hold expires." />
-        : <CollectionFields />}
+      </fieldset> : <input type="hidden" name="intent" value="collected" />}
+      {hold ? <details className="staff-optional"><summary>Change the {holdMinutes}-minute hold</summary>
+        <div className="mt-3"><Field title="Hold until (IST)" name="hold_until" type="datetime-local" max={localDateTime(end)} /></div>
+      </details> : <CollectionFields total={total} />}
       <input type="hidden" name="items" value={JSON.stringify(lines.map(({ category, quantity }) => ({ category_id: category.id, quantity })))} />
       <input type="hidden" name="expected_paise" value={total} />
       <ResultMessage value={state} />
-      <button className="button" type="submit" disabled={pending || !guests || (hold && !canHold)}>
+      <button className="button" type="submit" disabled={pending || !guests}>
         {pending ? <LoaderCircle size={17} className="animate-spin" /> : hold ? <Send size={17} /> : <Ticket size={17} />}
-        {pending ? 'Saving booking…' : hold ? 'Hold & share' : 'Confirm & issue ticket'}
+        {pending ? 'Saving booking…' : hold ? 'Save reservation' : 'Issue ticket'}
       </button>
     </section>
   </form>;
@@ -135,8 +140,7 @@ export function RecordHoldCollection({ id, expired, total }: { id: string; expir
     const data = new FormData(event.currentTarget);
     startTransition(() => dispatch(data));
   }}>
-    <p className="tiny muted">Amount due {money(total)}</p>
-    <CollectionFields />
+    <CollectionFields total={total} />
     {expired && <Toggle name="exception">I reviewed this expired hold and want to check capacity again.</Toggle>}
     <ResultMessage value={state} />
     <button className="button w-fit" type="submit" disabled={pending}>

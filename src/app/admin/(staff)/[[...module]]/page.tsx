@@ -3,6 +3,7 @@ import { staffHome, requireStaff } from '@/lib/auth';
 import { Dashboard, ReportAdmin } from '@/components/admin/dashboard';
 import { CategoriesAdmin, EventEdit, EventsAdmin } from '@/components/admin/events';
 import { BookingDetail, BookingRegister, NewDeskBooking, TicketsAdmin } from '@/components/admin/bookings';
+import { BookingGuide } from '@/components/admin/booking-guide';
 import { PaymentQueue } from '@/components/admin/payments';
 import { AccountAdmin, ActivityAdmin, CustomersAdmin, SettingsAdmin, StaffAdmin } from '@/components/admin/settings';
 
@@ -17,6 +18,7 @@ export default async function AdminPage({ params, searchParams }: PageProps<'/ad
     case 'events/new': return <EventEdit id={null} search={search} />;
     case 'bookings': return <BookingRegister search={search} />;
     case 'bookings/new': return <NewDeskBooking search={search} />;
+    case 'guide': return <BookingGuide role={profile.role} />;
     case 'complimentary': return <NewDeskBooking search={search} complimentary />;
     case 'payments': return <PaymentQueue search={search} />;
     case 'ticket-categories': return <CategoriesAdmin search={search} />;
