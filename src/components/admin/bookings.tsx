@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { notFound } from 'next/navigation';
 import { ArrowUpRight, Link2, Plus, Ticket, UsersRound } from 'lucide-react';
 import { createCounter, updateBookingContact } from '@/app/actions/booking';
-import { cancelBooking, recordRefund } from '@/app/actions/admin';
+import { cancelBooking, recordRefund, setGuestListVisibility } from '@/app/actions/admin';
 import { getStaff, requireStaff } from '@/lib/auth';
 import { artwork } from '@/lib/supabase';
 import { dateTime, first, guestListStatus, isUuid, label, money, reservationLink, ticketDownloadPath, type EventView, type Line, type Search } from '@/lib/domain';
@@ -11,7 +11,7 @@ import { queryFilters } from '@/lib/validation';
 import { BookingForm, EventPicker } from '@/components/booking-form';
 import { StaffForm } from '@/components/staff-forms';
 import { Area, Field, Status } from '@/components/ui';
-import { Empty, Filters, Heading, errorIf, holdExpired, searchUrl } from './common';
+import { Empty, Filters, Heading, Saved, errorIf, holdExpired, searchUrl } from './common';
 import { RecordHoldCollection, StaffBookingForm } from './staff-reservation-form';
 import { ShareWithGuest } from './share-with-guest';
 
@@ -22,7 +22,9 @@ const guestListViews = ['', 'payment_pending', 'under_verification', 'confirmed'
 
 export async function BookingRegister({ search }: { search: Search }) {
   const { db, profile } = await requireStaff('bookings_read');
-  const filters = queryFilters(search);
+  const canManage = profile.role === 'super_admin';
+  const removed = canManage && first(search.removed) === '1';
+  const filters = { ...queryFilters(search), removed };
   const page = Math.min(10000, Math.max(1, Number.parseInt(first(search.page), 10) || 1));
   const [events, categories, register] = await Promise.all([
     db.from('events').select('id,name').order('starts_at', { ascending: false }),
@@ -33,16 +35,19 @@ export async function BookingRegister({ search }: { search: Search }) {
   const data = register.data as { total: number; rows: RegisterRow[] };
   const newBooking = '/admin/bookings/new' + (filters.event ? '?event=' + filters.event : '');
   return <>
-    <Heading title="Guest list" action={profile.role !== 'event_manager' &&
+    <Heading title={removed ? 'Removed guests' : 'Guest list'} action={profile.role !== 'event_manager' &&
       <Link className="button" href={newBooking}><Plus size={17} /> New booking</Link>}>
-      Find a guest, check their booking and follow up on payment.
+      {removed ? 'Open a booking to restore it to the guest list.' : 'Find a guest, check their booking and follow up on payment.'}
     </Heading>
-    <Filters search={search} events={events.data ?? []} categories={categories.data ?? []} booking />
+    <Saved search={search} />
+    <Filters search={removed ? search : { ...search, removed: undefined }} events={events.data ?? []} categories={categories.data ?? []} booking />
     <nav className="guest-list-views" aria-label="Guest list status">
-      {guestListViews.map((status) => <Link key={status} aria-current={(filters.status ?? '') === status ? 'page' : undefined}
-        href={searchUrl('/admin/bookings', search, { status, payment: '', page: '' })}>
+      {guestListViews.map((status) => <Link key={status} aria-current={!removed && (filters.status ?? '') === status ? 'page' : undefined}
+        href={searchUrl('/admin/bookings', search, { status, payment: '', page: '', removed: '', saved: '' })}>
         {status ? guestListStatus(status) : 'All guests'}
       </Link>)}
+      {canManage && <Link aria-current={removed ? 'page' : undefined}
+        href={searchUrl('/admin/bookings', search, { removed: '1', status: '', payment: '', page: '', saved: '' })}>Removed guests</Link>}
     </nav>
     {!data.rows.length ? <Empty>No bookings match this view.</Empty> : <ul className="guest-list">
       {data.rows.map((row) => <li key={row.id}><Link className="guest-list-row" href={'/admin/bookings/' + row.id}>
@@ -74,7 +79,7 @@ export async function NewDeskBooking({ search, complimentary = false }: { search
   const { db, profile } = await requireStaff(complimentary ? 'finance_manage' : 'desk_book');
   const agent = profile.role === 'booking_staff';
   const events = await db.from('events').select('id,name').in('status', ['published', 'booking_open', 'booking_closed'])
-    .gt('ends_at', new Date().toISOString()).order('starts_at');
+    .is('archived_at', null).gt('ends_at', new Date().toISOString()).order('starts_at');
   errorIf(events.error);
   const options = events.data ?? [];
   const selected = options.find((event) => event.id === first(search.event)) ?? options[0];
@@ -121,6 +126,7 @@ export async function BookingDetail({ id }: { id: string }) {
   const expired = holdExpired(reservation.data?.expires_at);
   const bookingState = b.status === 'payment_pending' && expired ? 'expired' : b.status as string;
   const canManage = profile.role === 'super_admin';
+  const removed = Boolean(b.guest_list_removed_at);
   const canBook = canManage || agent;
   const reservationSecret = canBook && b.source === 'counter' && reservation.data && b.status !== 'confirmed' && b.status !== 'cancelled'
     ? await db.rpc('staff_reservation_link', { booking_key: id }) : null;
@@ -142,9 +148,13 @@ export async function BookingDetail({ id }: { id: string }) {
   const canRefund = b.status === 'cancelled' && payments.data?.mode !== 'complimentary' && Boolean(payments.data) && b.payment_status !== 'refunded';
   return <>
     <Link href={agent ? '/admin/bookings/new' : '/admin/bookings'} className="text-link tiny">← {agent ? 'New booking' : 'Guest list'}</Link>
-    <Heading title={b.name} action={<Status value={bookingState} text={guestListStatus(bookingState)} />}>
+    <Heading title={b.name} action={<div className="inline">
+      <Status value={bookingState} text={guestListStatus(bookingState)} />
+      {canManage && <a className="text-link tiny" href="#guest-list-action">{removed ? 'Restore to list' : 'Remove guest'}</a>}
+    </div>}>
       {b.reference} · {b.event?.name}
     </Heading>
+    {canManage && removed && <p className="notice">This booking is in <Link className="text-link" href="/admin/bookings?removed=1">Removed guests</Link>.</p>}
     {shareHold && <section className="card stack staff-next-action">
       <div className="split">
         <div><h2 className="feature-title inline"><Link2 size={21} /> {awaitingPayment ? 'Payment link ready' : 'Private booking link'}</h2>
@@ -202,6 +212,12 @@ export async function BookingDetail({ id }: { id: string }) {
         <p className="tiny muted">{dateTime(refund.refunded_at)} · {refund.reason}</p></div>)}</article>}
     {!!notes.data?.length && <article className="card stack"><h2 className="feature-title">Internal notes</h2>{notes.data.map((note, i) =>
       <div key={i}><p className="wrap-text">{note.note}</p><p className="tiny muted">{dateTime(note.created_at)}</p></div>)}</article>}
+    {canManage && <section className="card stack" id="guest-list-action">
+      <h2 className="feature-title">{removed ? 'Restore guest to list' : 'Remove guest from list'}</h2>
+      <p className="tiny muted">{removed ? 'Return this booking to the main guest list.' : 'Move this booking to Removed guests. Use Cancel booking when you need to void a ticket.'}</p>
+      <StaffForm className="stack" action={setGuestListVisibility.bind(null, id, !removed)}
+        submit={removed ? 'Restore guest' : 'Remove from guest list'} />
+    </section>}
     {canManage && b.status !== 'cancelled' && <details className="card"><summary className="font-bold">Cancel booking</summary>
       <StaffForm className="stack mt-4" action={cancelBooking.bind(null, id)} submit="Cancel booking">
         <p className="notice">Cancellation voids the ticket. The event’s inventory release policy will be applied.</p>

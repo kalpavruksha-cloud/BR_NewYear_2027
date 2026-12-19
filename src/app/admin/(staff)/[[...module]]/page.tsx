@@ -14,7 +14,7 @@ export default async function AdminPage({ params, searchParams }: PageProps<'/ad
   switch (route.join('/')) {
     case '': redirect(staffHome(profile.role));
     case 'dashboard': return <Dashboard search={search} />;
-    case 'events': return <EventsAdmin />;
+    case 'events': return <EventsAdmin search={search} />;
     case 'events/new': return <EventEdit id={null} search={search} />;
     case 'bookings': return <BookingRegister search={search} />;
     case 'bookings/new': return <NewDeskBooking search={search} />;

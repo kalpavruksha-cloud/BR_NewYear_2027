@@ -449,6 +449,55 @@ test('booking agents create bookings and see their own receipts while administra
   });
 });
 
+test('administrators can remove and restore guest list entries while payments and tickets stay with the booking', async () => {
+  const event = await fixture(6);
+  const booking = await desk(event, 'cash');
+  const visibility = (remove: boolean, actor = staff.admin) => asRole('authenticated', actor, () =>
+    scalar('select public.set_guest_list_visibility($1,$2) value', [booking.id, remove]));
+  const register = (removed: boolean, actor = staff.admin) => asRole('authenticated', actor, () =>
+    scalar<{ total: number; rows: { id: string }[] }>('select public.booking_register($1,0) value', [JSON.stringify({ event: event.id, removed })]));
+
+  await assert.rejects(visibility(true, staff.desk), /FORBIDDEN/);
+  assert.equal((await register(false)).rows[0].id, booking.id);
+  await visibility(true);
+  await visibility(true);
+  assert.equal((await register(false)).total, 0);
+  assert.equal((await register(true)).rows[0].id, booking.id);
+  await assert.rejects(register(true, staff.manager), /FORBIDDEN/);
+  assert.equal(await scalar('select amount_paise::int value from public.payments where booking_id=$1', [booking.id]), 100000);
+  assert.equal(await scalar('select voided_at value from public.tickets where booking_id=$1', [booking.id]), null);
+  assert.equal(await scalar("select count(*)::int value from public.activity_logs where action='booking.removed_from_guest_list' and target_id=$1", [booking.id]), 1);
+  await visibility(false);
+  assert.equal((await register(true)).total, 0);
+  assert.equal((await register(false)).rows[0].id, booking.id);
+});
+
+test('unused events can be deleted, and archived events preserve issued tickets while blocking new bookings', async () => {
+  const unused = await fixture(6);
+  const booked = await fixture(6);
+  const asAdmin = <T>(fn: () => Promise<T>) => asRole('authenticated', staff.admin, fn);
+  const remove = (id: string) => scalar('select public.delete_event($1) value', [id]);
+  const archive = (flag: boolean) => asAdmin(() => scalar('select public.set_event_archived($1,$2) value', [booked.id, flag]));
+  const booking = await desk(booked, 'cash');
+  const shareToken = await asAdmin(() => scalar<string>('select public.staff_ticket_link($1) value', [booking.id]));
+  await assert.rejects(asRole('authenticated', staff.manager, () => remove(unused.id)), /FORBIDDEN/);
+  await asAdmin(() => remove(unused.id));
+  assert.equal(await scalar('select public.published_event($1) value', [unused.slug]), null);
+  assert.equal(await scalar('select count(*)::int value from public.ticket_categories where event_id=$1', [unused.id]), 0);
+  assert.equal(await scalar("select count(*)::int value from public.activity_logs where target_id=$1 and action='event.deleted'", [unused.id]), 1);
+  await assert.rejects(asAdmin(() => remove(booked.id)), /EVENT_HAS_BOOKINGS/);
+  await archive(true);
+  assert.equal(await scalar('select public.published_event($1) value', [booked.slug]), null);
+  const catalog = await scalar<{ events: { id: string }[] }>('select public.catalog() value');
+  assert.ok(!catalog.events.some((event) => event.id === booked.id));
+  await assert.rejects(desk(booked, 'cash'), /EVENT_ARCHIVED/);
+  await assert.rejects(reserve(booked), /EVENT_ARCHIVED/);
+  assert.equal(await scalar("select (public.share_ticket($1)->>'valid')::boolean value", [shareToken]), true);
+  await archive(false);
+  assert.ok(await scalar('select public.published_event($1) value', [booked.slug]));
+  assert.ok(await desk(booked, 'cash'));
+});
+
 test('category stock, live dashboard, activity history and real report rows', async () => {
   const event = await fixture(6,2,1);
   const booked = await desk(event,'cash');

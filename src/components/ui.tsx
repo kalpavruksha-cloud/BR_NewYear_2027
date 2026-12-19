@@ -34,8 +34,8 @@ export function Select({ title, name, value, options, required, onChange }: {
   </select></label>;
 }
 
-export function Toggle({ name, children, on }: { name: string; children: ReactNode; on?: boolean }) {
-  return <label className="check"><input type="checkbox" defaultChecked={on} name={name} /><span>{children}</span></label>;
+export function Toggle({ name, children, on, required }: { name: string; children: ReactNode; on?: boolean; required?: boolean }) {
+  return <label className="check"><input type="checkbox" defaultChecked={on} name={name} required={required} /><span>{children}</span></label>;
 }
 
 export function Status({ value, text }: { value: string; text?: string }) {

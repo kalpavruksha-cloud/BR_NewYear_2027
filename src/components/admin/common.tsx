@@ -29,6 +29,7 @@ export function Filters({ events, search, booking = false, report = false, categ
     {!report && <Select title="Booking source" name="source" value={v('source')} options={options(sources)} />}
   </>;
   if (booking) return <form className="card stack" method="get">
+    {v('removed') === '1' && <input type="hidden" name="removed" value="1" />}
     <div className="filters guest-search">
       <Field title="Find a guest" placeholder="Name, mobile, booking reference or ticket" type="search" name="q" defaultValue={v('q')} maxLength={100} />
       {event}<button className="button secondary"><SearchIcon size={17} /> Search</button>

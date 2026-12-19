@@ -30,8 +30,10 @@ export function BookingGuide({ role }: { role: Role }) {
       <ul className="list-disc space-y-3 pl-5">
         <li>Save the restaurant’s UPI ID or official QR in <Link href="/admin/payment-settings" className="text-link">Payment settings</Link> to activate staff links. Updates apply to new links.</li>
         <li>Search <Link href="/admin/bookings" className="text-link">Guest list</Link> by mobile, name or reference. Open the booking to edit guest details, record payment or cancel.</li>
+        <li>Open a booking and choose <strong>Remove from guest list</strong>. Find it under <strong>Removed guests</strong> to restore it.</li>
         <li>Review guest UPI submissions in <Link href="/admin/payments" className="text-link">Payment verification</Link>. Match payment with the restaurant’s account before issuing a ticket.</li>
         <li>Use <Link href="/admin/events" className="text-link">Events</Link> to update the schedule and <Link href="/admin/ticket-categories" className="text-link">Ticket categories</Link> to change prices for new bookings.</li>
+        <li>Open an unused event and choose <strong>Delete event</strong>. For an event with bookings, choose <strong>Archive event</strong> and use <strong>Archived events</strong> to restore it.</li>
       </ul>
     </section>}
   </>;

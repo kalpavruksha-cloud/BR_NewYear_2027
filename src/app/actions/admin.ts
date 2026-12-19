@@ -131,6 +131,31 @@ export async function duplicateEvent(id: string, _previous: Result, form: FormDa
   redirect('/admin/events/' + saved + '?saved=1');
 }
 
+export async function removeEvent(id: string, change: 'delete' | 'archive' | 'restore', _previous: Result, form: FormData): Promise<Result> {
+  const { db } = await requireStaff('event_remove');
+  if (!isUuid(id)) return { error: actionError(new Error('INVALID_REQUEST')) };
+  if (change === 'delete' && !checked(form, 'confirmed')) return { error: 'Confirm that you want to delete this event.' };
+  const result = change === 'delete'
+    ? await db.rpc('delete_event', { event_key: id })
+    : await db.rpc('set_event_archived', { event_key: id, archive: change === 'archive' });
+  if (result.error) return { error: actionError(result.error) };
+  revalidatePath('/admin/events');
+  revalidatePath('/admin/bookings/new');
+  revalidatePath('/events');
+  revalidatePath('/');
+  redirect('/admin/events?saved=1');
+}
+
+export async function setGuestListVisibility(id: string, remove: boolean): Promise<Result> {
+  const { db } = await requireStaff('bookings_manage');
+  if (!isUuid(id)) return { error: actionError(new Error('INVALID_REQUEST')) };
+  const { error } = await db.rpc('set_guest_list_visibility', { booking_key: id, remove_from_list: remove });
+  if (error) return { error: actionError(error) };
+  revalidatePath('/admin/bookings');
+  revalidatePath('/admin/bookings/' + id);
+  redirect('/admin/bookings?saved=1');
+}
+
 export async function saveCategory(eventId: string, id: string | null, _previous: Result, form: FormData): Promise<Result> {
   const { db } = await requireStaff('event_write');
   const uploads: Upload[] = [];

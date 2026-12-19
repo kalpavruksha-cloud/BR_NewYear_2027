@@ -22,7 +22,7 @@ export type Event = EventSummary & {
   address: string | null; maps_url: string | null; contact_phone: string | null; capacity: number | null;
   booking_opens_at: string | null; booking_closes_at: string | null; terms: string | null; cancellation_policy: string | null;
   refund_policy: string | null; children_policy: string | null; parking_info: string | null;
-  require_guest_breakdown: boolean; allow_corrections: boolean; release_on_cancel: boolean;
+  require_guest_breakdown: boolean; allow_corrections: boolean; release_on_cancel: boolean; archived_at?: string | null;
 };
 export type Section = { kind: 'highlight' | 'entertainment' | 'schedule' | 'faq'; title: string; description: string | null; label: string | null; display_order: number };
 export type MenuItem = { name: string; description: string | null; display_order: number };
@@ -96,6 +96,7 @@ export const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[
 export const first = (value: string | string[] | undefined) => typeof value === 'string' ? value : '';
 export const imageFallback = '/evening-at-brindavan.webp';
 export const restaurantLogo = '/brindavan.png';
+export const themeStorageKey = 'brindavan-theme';
 
 export function httpsUrl(value: string | null | undefined) {
   if (!value) return undefined;

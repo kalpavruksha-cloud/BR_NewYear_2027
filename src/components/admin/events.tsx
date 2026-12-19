@@ -1,53 +1,86 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Plus } from 'lucide-react';
-import { duplicateEvent, saveCategory, saveEvent } from '@/app/actions/admin';
+import { duplicateEvent, removeEvent, saveCategory, saveEvent } from '@/app/actions/admin';
 import { requireStaff } from '@/lib/auth';
 import { dateTime, first, isUuid, money, type Category, type EventSummary, type EventView, type Search } from '@/lib/domain';
 import { getCatalog } from '@/lib/public-data';
 import { EventDetails } from '@/components/event-details';
 import { EventPicker } from '@/components/booking-form';
 import { CategoryEditor, EventEditor, StaffForm } from '@/components/staff-forms';
-import { Field, Status } from '@/components/ui';
+import { Field, Status, Submit, Toggle } from '@/components/ui';
 import { Empty, Heading, Saved, errorIf } from './common';
 
-export async function EventsAdmin() {
-  const { db } = await requireStaff('event_write');
-  const { data, error } = await db.from('events').select('id,name,slug,status,starts_at,capacity').order('created_at', { ascending: false }).range(0, 999);
+export async function EventsAdmin({ search }: { search: Search }) {
+  const { db, profile } = await requireStaff('event_write');
+  const archived = first(search.archived) === '1';
+  const query = db.from('events').select('id,name,slug,status,starts_at,capacity').order('created_at', { ascending: false }).range(0, 999);
+  const { data, error } = await (archived ? query.not('archived_at', 'is', null) : query.is('archived_at', null));
   errorIf(error);
   return <>
-    <Heading title="Events" action={<Link className="button" href="/admin/events/new"><Plus size={17} /> New event</Link>}>
-      Configure event details, booking windows and publication.
+    <Heading title={archived ? 'Archived events' : 'Events'} action={<Link className="button" href="/admin/events/new"><Plus size={17} /> New event</Link>}>
+      {archived ? 'Open an event to review its details or restore it.' : 'Configure event details, booking windows and publication.'}
     </Heading>
+    <Saved search={search} />
+    <nav className="guest-list-views" aria-label="Event lists">
+      <Link href="/admin/events" aria-current={!archived ? 'page' : undefined}>Events</Link>
+      <Link href="/admin/events?archived=1" aria-current={archived ? 'page' : undefined}>Archived events</Link>
+    </nav>
     {!!data?.length ? <div className="card table-scroll"><table><thead><tr><th>Event</th><th>Status</th><th>Starts (IST)</th><th>Capacity</th><th>Actions</th></tr></thead>
       <tbody>{data.map((e) => <tr key={e.id}><td><Link href={'/admin/events/' + e.id} className="text-link">{e.name}</Link><p className="tiny muted">{e.slug}</p></td>
-        <td><Status value={e.status} /></td><td>{dateTime(e.starts_at)}</td><td>{e.capacity ?? 'Unset'}</td>
-        <td><Link href={'/admin/events/' + e.id + '/preview'} className="text-link">Preview</Link></td></tr>)}</tbody></table></div>
-      : <Empty>Create an event to get started.</Empty>}
+        <td><Status value={e.status} text={archived ? 'Archived' : undefined} /></td><td>{dateTime(e.starts_at)}</td><td>{e.capacity ?? 'Unset'}</td>
+        <td><div className="inline"><Link href={'/admin/events/' + e.id + '/preview'} className="text-link">Preview</Link>
+          {profile.role === 'super_admin' && <Link href={'/admin/events/' + e.id + '#event-removal'} className="text-link">
+            {archived ? 'Restore' : 'Remove'}
+          </Link>}
+        </div></td></tr>)}</tbody></table></div>
+      : <Empty>{archived ? 'No archived events.' : 'Create an event to get started.'}</Empty>}
   </>;
 }
 
 export async function EventEdit({ id, search, preview }: { id: string | null; search: Search; preview?: boolean }) {
-  const { db } = await requireStaff('event_write');
+  const { db, profile } = await requireStaff('event_write');
+  const canRemove = profile.role === 'super_admin';
   let view: EventView | undefined;
+  let hasBookings = false;
   if (id) {
     if (!isUuid(id)) notFound();
-    const result = await db.rpc('staff_event', { event_key: id });
+    const [result, bookings] = await Promise.all([
+      db.rpc('staff_event', { event_key: id }),
+      canRemove && !preview ? db.from('bookings').select('id', { head: true, count: 'exact' }).eq('event_id', id) : null,
+    ]);
     errorIf(result.error);
+    errorIf(bookings?.error);
     if (!result.data) notFound();
     view = result.data;
+    hasBookings = Boolean(bookings?.count);
   }
   if (preview && view) {
     const { organisation } = await getCatalog();
     return <><Link className="text-link tiny" href={'/admin/events/' + id}>← Edit event</Link><EventDetails view={view} organisation={organisation} preview /></>;
   }
+  const archived = Boolean(view?.event.archived_at);
+  const change = archived ? 'restore' : hasBookings ? 'archive' : 'delete';
+  const actionLabel = archived ? 'Restore event' : hasBookings ? 'Archive event' : 'Delete event';
   return <>
-    <Link href="/admin/events" className="text-link tiny">← All events</Link>
+    <Link href={archived ? '/admin/events?archived=1' : '/admin/events'} className="text-link tiny">← {archived ? 'Archived events' : 'All events'}</Link>
     <Heading title={view ? view.event.name : 'New event'} action={id && <div className="inline">
       <Link className="button secondary" href={'/admin/events/' + id + '/preview'}>Preview event</Link>
       <Link className="button secondary" href={'/admin/ticket-categories?event=' + id}>Ticket categories</Link>
+      {canRemove && <a href="#event-removal" className="text-link tiny">{actionLabel}</a>}
     </div>}>Choose Draft to save privately while you complete the event details. Published events need a description, schedule, venue, capacity and terms.</Heading>
+    {archived && <p className="notice">This event is archived. Restore it to accept new bookings.</p>}
     <Saved search={search} />
+    {id && canRemove && <section className="card stack" id="event-removal">
+      <h2 className="feature-title">{actionLabel}</h2>
+      <p className="tiny muted">{archived ? 'Return this event to the Events list.'
+        : hasBookings ? 'Archive this event to hide it from the public site and stop new bookings. Booking history is available from the guest list.'
+        : 'Permanently remove this event and its ticket categories.'}</p>
+      <StaffForm className="stack" action={removeEvent.bind(null, id, change)}>
+        {change === 'delete' && <Toggle name="confirmed" required>Confirm permanent deletion of this event</Toggle>}
+        <div><Submit className={'button' + (change === 'restore' ? ' secondary' : ' danger')}>{actionLabel}</Submit></div>
+      </StaffForm>
+    </section>}
     <EventEditor key={id ?? 'new'} event={view?.event} sections={view?.sections ?? []} menu={view?.menu ?? []} action={saveEvent.bind(null, id)} />
     {id && <details className="card"><summary className="font-bold">Duplicate as a new draft</summary><div className="mt-4">
       <StaffForm className="stack" action={duplicateEvent.bind(null, id)} submit="Duplicate event">

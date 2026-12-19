@@ -1,6 +1,8 @@
 const known: Record<string, string> = {
   FORBIDDEN: 'Your staff account cannot perform this action.',
   EVENT_MISSING: 'This event is no longer available.',
+  EVENT_ARCHIVED: 'This event is archived and closed to new bookings.',
+  EVENT_HAS_BOOKINGS: 'This event has booking history. Open the event and choose Archive event.',
   INVALID_LINK: 'This booking link is incomplete or invalid.',
   BOOKINGS_CLOSED: 'Bookings are closed for this event.',
   TERMS_CHANGED: 'The event terms have changed. Refresh the page and review the latest terms.',
