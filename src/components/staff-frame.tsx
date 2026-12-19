@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
 import {
   Activity, BarChart3, BookOpen, CalendarDays, ClipboardList, DoorOpen, Gift, House, LayoutDashboard, LogOut,
-  Menu, Plus, ScanLine, Settings, Tags, Ticket, UserRound, UsersRound, Wallet,
+  Menu, Plus, ScanLine, Settings, Smartphone, Tags, Ticket, UserRound, UsersRound, Wallet,
 } from 'lucide-react';
 import { signOut } from '@/app/actions/auth';
 import type { Role, Staff } from '@/lib/domain';
@@ -31,6 +31,7 @@ const items: { href: string; name: string; icon: typeof Ticket; roles: Role[] }[
 ];
 
 const mobileQuery = '(max-width: 760px)';
+const quickLinks = ['/admin/bookings/new', '/admin/bookings', '/admin/payments', '/admin/guide', '/admin/events'];
 function watchWidth(change: () => void) {
   const media = window.matchMedia(mobileQuery);
   media.addEventListener('change', change);
@@ -42,6 +43,8 @@ export function StaffFrame({ staff, roleLabel, children }: { staff: Staff; roleL
   const [preference, setPreference] = useState<boolean | null>(null);
   const collapsed = preference ?? mobile;
   const path = usePathname();
+  const visibleItems = items.filter((item) => staff.role === 'super_admin' || item.roles.includes(staff.role));
+  const shortcuts = quickLinks.map((href) => visibleItems.find((item) => item.href === href)).filter((item) => item !== undefined).slice(0, 3);
   const selected = items.find(({ href }) => href === path)?.href ??
     items.filter(({ href }) => path.startsWith(href + '/')).sort((a, b) => b.href.length - a.href.length)[0]?.href;
   return <div className={'admin-shell' + (collapsed ? ' collapsed' : '')}>
@@ -52,20 +55,28 @@ export function StaffFrame({ staff, roleLabel, children }: { staff: Staff; roleL
         <Menu size={18} /><span>Navigation</span><span className="collapsed-label">Show navigation</span>
       </button>
       <nav id="staff-navigation" aria-label="Staff modules">
-        {items.filter((item) => staff.role === 'super_admin' || item.roles.includes(staff.role)).map(({ href, name, icon: Icon }) =>
+        {visibleItems.map(({ href, name, icon: Icon }) =>
           <Link key={href} href={href} aria-current={selected === href ? 'page' : undefined} title={name} aria-label={name}><Icon size={17} /><span>{name}</span></Link>)}
         <form action={signOut}><button type="submit" title="Logout" aria-label="Logout"><LogOut size={17} /><span>Logout</span></button></form>
       </nav>
     </aside>
-    <div className="min-w-0">
+    <div className="staff-content">
       <header className="admin-top">
         <span><strong>{staff.display_name}</strong><span className="tiny muted ml-2">{roleLabel}</span></span>
         <div className="inline tiny"><Link className="text-link" href="/admin/account"><UserRound size={14} /> Account</Link>
           <Link className="text-link" href="/"><House size={14} /> Public site</Link>
+          <Link className="text-link" href="/install"><Smartphone size={14} /> Install app</Link>
           {staff.role === 'entry_staff' && <Link className="text-link" href="/entry"><DoorOpen size={14} /> Entry</Link>}
         </div>
       </header>
       <main className="admin-page stack" id="staff-content">{children}</main>
+      {shortcuts.length > 1 && <nav className="staff-shortcuts" aria-label="Quick staff navigation">
+        {shortcuts.map(({ href, name, icon: Icon }) =>
+          <Link href={href} key={href} aria-label={name} aria-current={selected === href ? 'page' : undefined}>
+            <Icon size={19} aria-hidden />
+            <span>{href === '/admin/payments' ? 'Payments' : name}</span>
+          </Link>)}
+      </nav>}
     </div>
   </div>;
 }

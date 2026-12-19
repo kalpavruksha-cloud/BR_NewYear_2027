@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Smartphone } from 'lucide-react';
 import { getStaff, staffHome } from '@/lib/auth';
 import { authConfigured } from '@/lib/supabase';
 import { LoginForm } from '@/components/staff-forms';
@@ -14,12 +14,13 @@ export default async function StaffLogin() {
   const staff = await getStaff();
   if (staff) redirect(staffHome(staff.role));
   return <main className="min-h-screen grid md:grid-cols-2">
-    <section className="on-dark bg-[#0b281f] flex flex-col justify-end min-h-52 p-8 md:p-14 bg-cover bg-center"
+    <section className="on-dark bg-[#0b281f] flex flex-col justify-end min-h-40 md:min-h-52 px-8 py-6 md:p-14 bg-cover bg-center"
       style={{ backgroundImage: 'linear-gradient(0deg,#091e16e8,#132e2160),url(' + imageFallback + ')' }}>
       <RestaurantLogo className="staff-login-logo" alt="Brindavan Resto" />
     </section>
-    <section className="self-center mx-auto w-full max-w-xl px-7 py-12 stack">
-      <Link href="/" className="text-link tiny w-fit"><ArrowLeft size={16} /> Public site</Link>
+    <section className="self-center mx-auto w-full max-w-xl px-7 py-8 md:py-12 stack">
+      <div className="split"><Link href="/" className="text-link tiny"><ArrowLeft size={16} /> Public site</Link>
+        <Link href="/install" className="text-link tiny"><Smartphone size={16} /> Install app</Link></div>
       <h1 className="page-title">Staff sign in</h1><p className="muted">Sign in with the staff account assigned to you.</p>
       <LoginForm configured={authConfigured()} />
     </section>

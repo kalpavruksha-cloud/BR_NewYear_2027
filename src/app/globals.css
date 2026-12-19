@@ -89,6 +89,9 @@ textarea.control { min-height: 94px; resize: vertical; }
 .brand .brand-upload { width: 44px; height: 44px; }
 .event-mark { width: 160px; max-width: 70%; height: 78px; object-position: left center; }
 .staff-login-logo { width: clamp(170px, 29vw, 360px); }
+.phone-install-hero { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(14px, 4vw, 28px); padding: clamp(18px, 5vw, 42px); background: linear-gradient(110deg, #103326, #245540); border-radius: 12px; }
+.phone-install-hero > div { flex: 1 1 225px; }
+.phone-install-icon { width: clamp(68px, 14vw, 96px); height: auto; border: 1px solid #739887; border-radius: 20%; }
 .brand strong { display: block; font: 600 clamp(1.24rem, 2.2vw, 1.82rem)/1.05 var(--serif); letter-spacing: -.035em; }
 .brand small { display: block; color: var(--gold); font-size: .58rem; font-weight: 800; letter-spacing: .23em; margin-top: 6px; text-transform: uppercase; }
 .nav-row .brand { min-width: 0; }
@@ -177,6 +180,8 @@ textarea.control { min-height: 94px; resize: vertical; }
 .admin-side a:hover, .admin-side button:hover, .admin-side a[aria-current] { background: #2a4e3f; }
 .admin-side .collapsed-label, .admin-shell.collapsed .admin-side span, .admin-shell.collapsed .admin-side .brand { display: none; }
 .admin-page { padding: clamp(16px,3.2vw,41px); min-width: 0; }
+.staff-content { min-width: 0; }
+.staff-shortcuts { display: none; }
 .admin-heading { font: 600 clamp(1.9rem,3vw,2.7rem)/1.1 var(--serif); margin: 0; letter-spacing: -.035em; }
 .admin-subtitle { margin-top: 7px; color: var(--muted); }
 .admin-shell .card { background: #fff; }
@@ -249,7 +254,13 @@ textarea.control { min-height: 94px; resize: vertical; }
   .booking-total { position: static; }
   .mobile-book { display: flex; padding: 10px 16px max(10px,env(safe-area-inset-bottom)); position: sticky; z-index: 9; bottom: 0; background: #fffcf5; border-top: 1px solid #ded9ca; }
   .mobile-book .button { width: 100%; }
-  .admin-shell, .admin-shell.collapsed { grid-template-columns: minmax(0,1fr); }
+  .admin-shell, .admin-shell.collapsed { grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr; min-height: 100dvh; }
+  .staff-content { display: flex; flex-direction: column; }
+  .staff-content .admin-page { flex: 1; }
+  .staff-shortcuts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 6px; position: sticky; bottom: 0; z-index: 8; margin-top: auto; padding: 5px 12px max(5px,env(safe-area-inset-bottom)); background: #fffdf8; border-top: 1px solid #ccd9cf; }
+  .staff-shortcuts a { display: grid; align-content: center; justify-items: center; gap: 3px; min-height: 48px; border-radius: 7px; color: var(--pine); font-size: .75rem; font-weight: 750; text-align: center; text-decoration: none; }
+  .staff-shortcuts a[aria-current="page"] { background: #e4eee5; }
+  .staff-sale-summary > button[type="submit"] { width: 100%; }
   .admin-side { position: static; height: auto; padding: 8px 12px; gap: 5px; }
   .admin-side .brand { margin: 4px 8px; }
   .admin-side .restaurant-logo { width: 106px; }
@@ -280,7 +291,7 @@ textarea.control { min-height: 94px; resize: vertical; }
 }
 @media print {
   body { background: white; }
-  .public-footer, .public-header, .skip, .print-hide { display: none !important; }
+  .public-footer, .public-header, .skip, .print-hide, .staff-shortcuts { display: none !important; }
   .ticket-shell { border: 1px solid #888; break-inside: avoid; }
   .ticket-banner { color: #151515; background: white !important; }
   .ticket-banner::after { display: none; }

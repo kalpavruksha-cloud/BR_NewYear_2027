@@ -15,7 +15,8 @@ const config: NextConfig = {
       { key: 'Referrer-Policy', value: 'no-referrer' },
       { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
       { key: 'Content-Security-Policy', value: "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'" },
-    ] }, ...['/booking-status', '/payment/:path*', '/ticket/:path*', '/api/:path*', '/admin/:path*', '/entry']
+    ] }, { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
+    ...['/booking-status', '/payment/:path*', '/ticket/:path*', '/api/:path*', '/admin/:path*', '/entry']
       .map((source) => ({ source, headers: privateResponse }))];
   },
 };
