@@ -214,9 +214,10 @@ export async function BookingDetail({ id }: { id: string }) {
       <div key={i}><p className="wrap-text">{note.note}</p><p className="tiny muted">{dateTime(note.created_at)}</p></div>)}</article>}
     {canManage && <section className="card stack" id="guest-list-action">
       <h2 className="feature-title">{removed ? 'Restore guest to list' : 'Remove guest from list'}</h2>
-      <p className="tiny muted">{removed ? 'Return this booking to the main guest list.' : 'Move this booking to Removed guests. Use Cancel booking when you need to void a ticket.'}</p>
       <StaffForm className="stack" action={setGuestListVisibility.bind(null, id, !removed)}
-        submit={removed ? 'Restore guest' : 'Remove from guest list'} />
+        submit={removed ? 'Restore guest' : 'Remove from guest list'}>
+        <p className="tiny muted">{removed ? 'Return this booking to the main guest list.' : 'Move this booking to Removed guests. Use Cancel booking when you need to void a ticket.'}</p>
+      </StaffForm>
     </section>}
     {canManage && b.status !== 'cancelled' && <details className="card"><summary className="font-bold">Cancel booking</summary>
       <StaffForm className="stack mt-4" action={cancelBooking.bind(null, id)} submit="Cancel booking">
