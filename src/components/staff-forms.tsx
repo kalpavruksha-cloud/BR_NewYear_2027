@@ -35,6 +35,7 @@ export function LoginForm({ configured }: { configured: boolean }) {
 
 export function PasswordEditor() {
   return <StaffForm action={changePassword} submit="Update password">
+    <Field title="Current password" name="current_password" required type="password" maxLength={128} autoComplete="current-password" />
     <Field title="New password" name="password" required type="password" minLength={12} maxLength={128} autoComplete="new-password" />
     <Field title="Confirm new password" name="confirmation" required type="password" minLength={12} maxLength={128} autoComplete="new-password" />
   </StaffForm>;

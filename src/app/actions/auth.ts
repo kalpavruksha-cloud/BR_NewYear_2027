@@ -28,12 +28,25 @@ export async function signOut() {
 }
 
 export async function changePassword(_previous: Result, form: FormData): Promise<Result> {
-  const { db } = await requireStaff();
+  const { db, profile } = await requireStaff();
+  const currentPassword = String(form.get('current_password') ?? '');
   const password = String(form.get('password') ?? '');
+  if (!currentPassword || currentPassword.length > 128) return { error: 'Enter your current password.' };
   if (password.length < 12 || password.length > 128 || password !== form.get('confirmation')) {
     return { error: 'Enter matching passwords of at least 12 characters.' };
   }
-  const result = await db.auth.updateUser({ password });
-  return result.error ? { error: 'Your password could not be changed. Sign in again or ask your administrator.' } :
-    { success: 'Password updated.' };
+  if (password === currentPassword) return { error: 'Choose a different new password.' };
+
+  const { data: { user } } = await db.auth.getUser();
+  if (!user?.email || user.id !== profile.user_id) return { error: 'Sign in again to change your password.' };
+  const confirmed = await db.auth.signInWithPassword({ email: user.email, password: currentPassword });
+  if (confirmed.error?.code === 'invalid_credentials') return { error: 'Check your current password.' };
+  if (confirmed.error?.status === 429) return { error: 'Wait a few minutes before trying again.' };
+  if (confirmed.error || confirmed.data.user?.id !== profile.user_id) return { error: 'Your sign-in could not be verified. Try again.' };
+
+  const result = await db.auth.updateUser({ password, current_password: currentPassword });
+  if (result.error?.code === 'same_password') return { error: 'Choose a different new password.' };
+  if (result.error?.code === 'weak_password') return { error: 'Choose a stronger new password.' };
+  if (result.error) return { error: 'Your password could not be changed. Try signing in again first.' };
+  return { success: 'Password updated. Use the new password the next time you sign in.' };
 }

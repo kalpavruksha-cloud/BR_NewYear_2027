@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { ArrowUpRight, QrCode, Wallet } from 'lucide-react';
-import { saveSettings, saveStaff } from '@/app/actions/admin';
+import { deleteCustomerRecord, saveSettings, saveStaff, updateStaffSignIn } from '@/app/actions/admin';
 import { requireStaff, roleName } from '@/lib/auth';
+import { serviceClient } from '@/lib/supabase';
 import { dateTime, first, label, roles, type Organisation, type PaymentSettings, type Search, type Staff } from '@/lib/domain';
 import { StaffForm, PasswordEditor } from '@/components/staff-forms';
 import { RestaurantLogo } from '@/components/restaurant-logo';
-import { Area, Field, Select, Status, Toggle } from '@/components/ui';
-import { Empty, Heading, errorIf, searchUrl } from './common';
+import { Area, Field, Select, Status, Submit, Toggle } from '@/components/ui';
+import { Empty, Heading, Saved, errorIf, searchUrl } from './common';
 
 const images = 'image/jpeg,image/png,image/webp';
 export async function SettingsAdmin({ payments = false }: { payments?: boolean }) {
@@ -88,10 +89,22 @@ export async function SettingsAdmin({ payments = false }: { payments?: boolean }
 }
 
 export async function StaffAdmin() {
-  const { db, profile } = await requireStaff('staff_manage');
-  const result = await db.from('staff_profiles').select('*').order('display_name');
-  errorIf(result.error);
-  const rows = (result.data ?? []) as Staff[];
+  const { db, profile, managementSchema } = await requireStaff('staff_manage');
+  let rows: (Staff & { email: string | null })[];
+  if (managementSchema) {
+    const result = await db.rpc('staff_accounts');
+    errorIf(result.error);
+    rows = result.data ?? [];
+  } else {
+    const result = await db.from('staff_profiles').select('user_id,display_name,role,active').order('display_name');
+    errorIf(result.error);
+    const auth = serviceClient().auth.admin;
+    rows = await Promise.all(((result.data ?? []) as Staff[]).map(async (staff) => {
+      const { data, error } = await auth.getUserById(staff.user_id);
+      if (error) console.error('Unable to load staff email', error.code);
+      return { ...staff, email: data.user?.email ?? null };
+    }));
+  }
   const roleOptions = roles.map((role) => [role, roleName[role]] as const);
   return <>
     <Heading title="Staff management">Create individual accounts and assign permissions by role.</Heading>
@@ -101,43 +114,74 @@ export async function StaffAdmin() {
         <Select title="Role" name="role" value="booking_staff" options={roleOptions} /></div>
       <Toggle name="active" on>Allow staff access</Toggle>
     </StaffForm></details>
-    {rows.map((staff) => <details className="card" key={staff.user_id}><summary className="font-bold">
-      {staff.display_name} · {roleName[staff.role]} {staff.user_id === profile.user_id && '(you)'}</summary>
-      <StaffForm action={saveStaff.bind(null, staff.user_id)} className="stack mt-4" submit="Save staff access">
-        <div className="grid-2"><Field title="Staff name" name="name" defaultValue={staff.display_name} required maxLength={120} />
-          <Select title="Role" name="role" value={staff.role} options={roleOptions} /></div>
-        <div className="inline"><Status value={staff.active ? 'active' : 'inactive'} /><Toggle name="active" on={staff.active}>Allow staff access</Toggle></div>
-      </StaffForm>
+    {rows.map((staff) => <details className="card" key={staff.user_id}><summary className="font-bold wrap-text">
+      {staff.display_name} · {roleName[staff.role]} {staff.user_id === profile.user_id && '(you)'}
+      {staff.email && <span className="block tiny muted">{staff.email}</span>}</summary>
+      <div className="stack mt-4">
+        <StaffForm action={saveStaff.bind(null, staff.user_id)} className="form-group stack" submit="Save staff access">
+          <div className="grid-2"><Field title="Staff name" name="name" defaultValue={staff.display_name} required maxLength={120} />
+            <Select title="Role" name="role" value={staff.role} options={roleOptions} /></div>
+          <div className="inline"><Status value={staff.active ? 'active' : 'inactive'} /><Toggle name="active" on={staff.active}>Allow staff access</Toggle></div>
+        </StaffForm>
+        <StaffForm action={updateStaffSignIn.bind(null, staff.user_id, 'email')} className="form-group stack" submit="Save sign-in email" preserve>
+          <Field title="Sign-in email" name="email" type="email" defaultValue={staff.email || ''} autoComplete="off" required maxLength={254} />
+        </StaffForm>
+        {staff.user_id === profile.user_id ? <Link href="/admin/account" className="text-link w-fit">Change my password</Link>
+          : <StaffForm action={updateStaffSignIn.bind(null, staff.user_id, 'password')} className="form-group stack" submit="Reset password">
+          <p className="tiny muted">Set a new password for this account. Use at least 12 characters.</p>
+          <div className="grid-2">
+            <Field title="New password" name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} />
+            <Field title="Confirm new password" name="confirmation" type="password" autoComplete="new-password" required minLength={12} maxLength={128} />
+          </div>
+        </StaffForm>}
+      </div>
     </details>)}
   </>;
 }
 
 export async function AccountAdmin() {
   await requireStaff();
-  return <><Heading title="My account">Update the password for your staff account.</Heading><PasswordEditor /></>;
+  return <><Heading title="Change password">Enter your current password and choose a new one.</Heading><PasswordEditor /></>;
 }
 
 export async function CustomersAdmin({ search }: { search: Search }) {
-  const { db } = await requireStaff('reports_private');
+  const { db, profile } = await requireStaff('reports_private');
+  const canRemove = profile.role === 'super_admin';
   const input = first(search.q).trim().slice(0, 100);
   const q = input.replace(/[,()"*%_\\]/g, '');
   const page = Math.min(10000, Math.max(1, Number.parseInt(first(search.page), 10) || 1));
-  let query = db.from('customers').select('id,name,mobile,email,whatsapp,created_at', { count: 'exact' }).order('name').order('id').range((page - 1) * 25, page * 25 - 1);
+  let query = db.from('customers').select('id,name,mobile,email,whatsapp,created_at').order('name').order('id').range((page - 1) * 25, page * 25);
   if (q) query = query.or('name.ilike.%' + q + '%,mobile.ilike.%' + q + '%');
   const result = await query;
   errorIf(result.error);
-  const rows = result.data ?? [];
+  const rows = (result.data ?? []).slice(0, 25);
+  const target = canRemove ? rows.find((row) => row.id === first(search.remove)) : undefined;
   return <>
     <Heading title="Customer records">Find booking contact records by name or mobile.</Heading>
+    <Saved search={search} />
     <form className="card filters" method="get"><Field name="q" title="Name or mobile" type="search" defaultValue={input} maxLength={100} />
       <button className="button secondary">Search</button></form>
-    {rows.length ? <div className="card table-scroll"><table><thead><tr><th>Name</th><th>Mobile</th><th>WhatsApp</th><th>Email</th><th>First seen</th></tr></thead>
+    {target && <section className="card stack" id="customer-removal">
+      <h2 className="feature-title">Delete customer record</h2>
+      <p className="tiny muted">Delete the contact record for {target.name}. Bookings, tickets and payments keep their original details.</p>
+      <StaffForm key={target.id} className="stack" action={deleteCustomerRecord.bind(null, target.id, input)}>
+        <Toggle name="confirmed" required>Confirm deletion of this customer record</Toggle>
+        <div className="inline">
+          <Submit className="button danger">Delete customer record</Submit>
+          <Link className="button secondary" href={searchUrl('/admin/customers', search, { remove: '', saved: '' })}>Cancel</Link>
+        </div>
+      </StaffForm>
+    </section>}
+    {rows.length ? <div className="card table-scroll"><table><thead><tr><th>Name</th><th>Mobile</th><th>WhatsApp</th><th>Email</th><th>First seen</th>
+      {canRemove && <th>Actions</th>}</tr></thead>
       <tbody>{rows.map((row) => <tr key={row.id}><td><Link href={'/admin/bookings?' + new URLSearchParams({ q: row.mobile })} className="text-link">{row.name}</Link></td>
-        <td>{row.mobile}</td><td>{row.whatsapp || '—'}</td><td>{row.email || '—'}</td><td>{dateTime(row.created_at)}</td></tr>)}</tbody></table></div> :
+        <td>{row.mobile}</td><td>{row.whatsapp || '—'}</td><td>{row.email || '—'}</td><td>{dateTime(row.created_at)}</td>
+        {canRemove && <td><Link className="text-link" prefetch={false} aria-label={'Delete ' + row.name}
+          href={searchUrl('/admin/customers', search, { remove: row.id, saved: '' }) + '#customer-removal'}>Delete</Link></td>}</tr>)}</tbody></table></div> :
       <Empty>No customer records match this search.</Empty>}
     <div className="inline">
-      {page > 1 && <Link className="button secondary" href={searchUrl('/admin/customers', search, { page: String(page - 1) })}>Previous</Link>}
-      {page * 25 < (result.count ?? 0) && <Link className="button secondary" href={searchUrl('/admin/customers', search, { page: String(page + 1) })}>Next</Link>}
+      {page > 1 && <Link className="button secondary" href={searchUrl('/admin/customers', search, { page: String(page - 1), remove: '', saved: '' })}>Previous</Link>}
+      {(result.data?.length ?? 0) > 25 && <Link className="button secondary" href={searchUrl('/admin/customers', search, { page: String(page + 1), remove: '', saved: '' })}>Next</Link>}
     </div>
   </>;
 }

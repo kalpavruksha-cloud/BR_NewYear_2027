@@ -1,11 +1,19 @@
 /* eslint-disable @next/next/no-img-element -- event artwork comes from the configured Storage bucket */
 import Link from 'next/link';
-import { ArrowRight, CalendarDays, Clock3, MapPin, Ticket } from 'lucide-react';
+import { ArrowRight, CalendarDays, Clock3, MapPin, MessageCircle, Phone, Ticket } from 'lucide-react';
 import { artwork } from '@/lib/supabase';
-import { dateLabel, dateTime, httpsUrl, timeLabel, type EventView, type Organisation } from '@/lib/domain';
+import { bookingWhatsAppHref, dateLabel, dateTime, httpsUrl, timeLabel, type EventView, type Organisation } from '@/lib/domain';
+import { normaliseMobile } from '@/lib/validation';
 import { CategoryContent, contactHref, cover } from './public';
 import { Countdown } from './countdown';
 import { Status } from './ui';
+
+const flyerPhotos = new Map([
+  ['New Year’s Eve Dinner', { file: 'buffet', width: 759, height: 197, alt: 'Buffet trays with a selection of dishes' }],
+  ['Live music, dancing, games and fashion show', { file: 'live-music', width: 795, height: 228, alt: 'A live band and dancers on stage' }],
+  ['360° selfie spot', { file: 'selfie-spot', width: 530, height: 240, alt: 'A group posing at a lighted selfie spot' }],
+  ['Midnight Countdown', { file: 'midnight-countdown', width: 795, height: 235, alt: 'A crowd watching fireworks at a New Year celebration' }],
+]);
 
 export function EventDetails({ view, organisation, preview = false }: { view: EventView; organisation: Organisation; preview?: boolean }) {
   const { event, categories, sections, menu } = view;
@@ -18,11 +26,16 @@ export function EventDetails({ view, organisation, preview = false }: { view: Ev
   const maps = httpsUrl(event.maps_url || organisation.maps_url);
   const logo = artwork(event.logo_path);
   const book = '/book/' + event.slug;
+  const salesEnd = event.booking_closes_at ?? event.ends_at;
   const policies = [
     ['Terms and conditions', event.terms], ['Cancellation', event.cancellation_policy], ['Refunds', event.refund_policy],
     ['Children’s entry', event.children_policy], ['Parking', event.parking_info],
   ].filter(([, value]) => value);
   const accepting = view.accepting && !preview;
+  const contactBooking = !preview && !accepting && phone && ['published', 'booking_open'].includes(event.status)
+    && (!salesEnd || Date.parse(view.read_at) < Date.parse(salesEnd));
+  const mobile = contactBooking ? normaliseMobile(phone) : '';
+  const whatsapp = /^[6-9]\d{9}$/.test(mobile) ? bookingWhatsAppHref(mobile, 'Hello, I’d like to book passes for ' + event.name + '.') : null;
   const soldOut = event.status === 'booking_open' && categories.length > 0 && categories.every((category) => category.available === 0);
   const bookingState = accepting || preview ? event.status : soldOut ? 'sold_out' : event.status === 'booking_open' ? 'booking_closed' : event.status;
   return <>
@@ -34,7 +47,11 @@ export function EventDetails({ view, organisation, preview = false }: { view: Ev
         <h1 className="hero-title">{event.name}</h1>
         {event.description && <p className="wrap-text">{event.description}</p>}
         {event.starts_at && !['cancelled', 'completed'].includes(event.status) && <Countdown starts={event.starts_at} initialTime={Date.parse(view.read_at)} />}
-        <div className="inline">{accepting ? <Link className="button gold" href={book}>Book now <ArrowRight size={18} /></Link> : <Status value={bookingState} />}</div>
+        <div className="inline">{accepting ? <Link className="button gold" href={book}>Book now <ArrowRight size={18} /></Link>
+          : contactBooking ? <>
+            <a className="button gold" href={contactHref(phone)}><Phone size={17} aria-hidden /> Call to book</a>
+            {whatsapp && <a className="button secondary" href={whatsapp}><MessageCircle size={17} aria-hidden /> WhatsApp to book</a>}
+          </> : <Status value={bookingState} />}</div>
       </div>
     </section>
     <div className="cream-line"><nav className="wrap event-jump tiny" aria-label="Event sections">
@@ -51,13 +68,29 @@ export function EventDetails({ view, organisation, preview = false }: { view: Ev
           {maps && <a className="text-link tiny" href={maps} rel="noreferrer">Get directions <ArrowRight size={14} /></a>}</div></div>
       </div>
     </section>
-    {displayGroups.map((group) => <section key={group.kind} className="wrap section-compact stack scroll-mt-16" id={group.kind}>
-      <h2 className="section-title">{group.title}</h2>
-      <div className={group.kind === 'faq' ? '' : 'grid-3'}>{group.rows.map((row, i) => group.kind === 'faq'
-        ? <details key={i} className="faq"><summary>{row.title}</summary><p className="wrap-text muted">{row.description}</p></details>
-        : <article key={i} className="card stack">{row.label && <span className="tag">{row.label}</span>}
-          <h3 className="feature-title">{row.title}</h3>{row.description && <p className="wrap-text muted">{row.description}</p>}</article>)}</div>
-    </section>)}
+    {displayGroups.map((group) => {
+      const showPhotos = event.slug === 'the-last-affair-2027' && group.kind === 'highlight';
+      const photos = showPhotos ? group.rows.flatMap((row) => {
+        const photo = flyerPhotos.get(row.title);
+        return photo ? [{ row, photo }] : [];
+      }) : [];
+      const rows = showPhotos ? group.rows.filter((row) => !flyerPhotos.has(row.title)) : group.rows;
+      return <section key={group.kind} className="wrap section-compact stack scroll-mt-16" id={group.kind}>
+        <h2 className="section-title">{group.title}</h2>
+        {!!photos.length && <>
+          <div className="highlight-photo-grid">{photos.map(({ row, photo }, i) => <article key={i} className="card highlight-photo-card">
+            <img src={'/the-last-affair/' + photo.file + '.webp'} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy" decoding="async" />
+            <div className="highlight-photo-copy stack"><h3 className="feature-title">{row.title}</h3>
+              {row.description && <p className="wrap-text muted">{row.description}</p>}</div>
+          </article>)}</div>
+          <p className="tiny muted">Illustrations from the event flyer.</p>
+        </>}
+        {!!rows.length && <div className={group.kind === 'faq' ? '' : 'grid-3'}>{rows.map((row, i) => group.kind === 'faq'
+          ? <details key={i} className="faq"><summary>{row.title}</summary><p className="wrap-text muted">{row.description}</p></details>
+          : <article key={i} className="card stack">{row.label && <span className="tag">{row.label}</span>}
+            <h3 className="feature-title">{row.title}</h3>{row.description && <p className="wrap-text muted">{row.description}</p>}</article>)}</div>}
+      </section>;
+    })}
     {!!menu.length && <section className="wrap section-compact stack scroll-mt-16" id="menu"><h2 className="section-title">Food & drink</h2>
       <div className="grid-3">{menu.map((section, i) => <article className="card stack" key={i}><h3 className="feature-title">{section.name}</h3>
         {section.description && <p className="muted wrap-text">{section.description}</p>}

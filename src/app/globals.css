@@ -135,6 +135,12 @@ textarea.control { min-height: 94px; resize: vertical; }
 .footer-bottom { margin-top: 34px; padding-top: 18px; border-top: 1px solid #3e5144; color: #d4d8cb; }
 .event-hero { min-height: 460px; }
 .event-hero .hero-title { font-size: clamp(2.8rem, 6.2vw, 5.8rem); max-width: 16ch; }
+.highlight-photo-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.highlight-photo-card { padding: 0; overflow: hidden; }
+.highlight-photo-card img { display: block; width: 100%; height: auto; aspect-ratio: 2.6; object-fit: cover; background: var(--forest); }
+.highlight-photo-copy { padding: clamp(16px, 2.4vw, 24px); }
+@media (max-width: 960px) { .highlight-photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .highlight-photo-grid { grid-template-columns: 1fr; } }
 .event-jump { display: flex; flex-wrap: wrap; gap: 18px 24px; align-items: center; min-height: 64px; font-weight: 750; }
 .event-jump a { text-decoration: none; }
 .countdown { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

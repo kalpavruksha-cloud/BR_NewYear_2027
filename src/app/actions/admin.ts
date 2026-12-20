@@ -182,6 +182,53 @@ export async function saveCategory(eventId: string, id: string | null, _previous
   redirect('/admin/ticket-categories?event=' + eventId + '&category=' + saved + '&saved=1');
 }
 
+export async function removeTicketCategory(eventId: string, categoryId: string, _previous: Result, form: FormData): Promise<Result> {
+  const { db, profile, managementSchema } = await requireStaff('event_remove');
+  if (!isUuid(eventId) || !isUuid(categoryId)) return { error: actionError(new Error('INVALID_REQUEST')) };
+  if (!checked(form, 'confirmed')) return { error: 'Confirm that you want to remove this category.' };
+  if (managementSchema) {
+    const { error } = await db.rpc('remove_ticket_category', { event_key: eventId, category_key: categoryId });
+    if (error) return { error: actionError(error) };
+  } else {
+    const { data, error } = await serviceClient().from('ticket_categories').delete().eq('event_id', eventId).eq('id', categoryId).select('id').maybeSingle();
+    if (error?.code === '23503') return { error: 'This category has bookings. Turn off new bookings in its settings to stop selling it.' };
+    if (error) return { error: actionError(error) };
+    if (data) await auditManagementChange(profile.user_id, 'category.deleted', categoryId, eventId);
+  }
+  revalidatePath('/admin/bookings/new');
+  revalidatePath('/admin/complimentary');
+  revalidatePath('/events/[slug]', 'page');
+  revalidatePath('/book/[slug]', 'page');
+  redirect('/admin/ticket-categories?event=' + eventId + '&saved=1');
+}
+
+export async function deleteCustomerRecord(id: string, search: string, _previous: Result, form: FormData): Promise<Result> {
+  const { db, profile, managementSchema } = await requireStaff('reports_private');
+  if (profile.role !== 'super_admin') return { error: actionError(new Error('FORBIDDEN')) };
+  if (!isUuid(id)) return { error: actionError(new Error('INVALID_REQUEST')) };
+  if (!checked(form, 'confirmed')) return { error: 'Confirm that you want to delete this customer record.' };
+  if (managementSchema) {
+    const { error } = await db.rpc('delete_customer_record', { customer_key: id });
+    if (error) return { error: actionError(error) };
+  } else {
+    const { data, error } = await serviceClient().from('customers').delete().eq('id', id).select('id').maybeSingle();
+    if (error?.code === '23503') return { error: 'This customer has bookings. The database update is required to delete the contact record.' };
+    if (error) return { error: actionError(error) };
+    if (data) await auditManagementChange(profile.user_id, 'customer.deleted', id);
+  }
+  revalidatePath('/admin/reports');
+  const query = new URLSearchParams({ saved: '1' });
+  if (search) query.set('q', search.slice(0, 100));
+  redirect('/admin/customers?' + query);
+}
+
+async function auditManagementChange(actorId: string, action: string, targetId: string, eventId: string | null = null, details = {}) {
+  const { error } = await serviceClient().from('activity_logs').insert({
+    actor_id: actorId, event_id: eventId, action, target_id: targetId, details,
+  });
+  if (error) console.error('Unable to audit management change', error.code);
+}
+
 export async function saveSettings(area: 'organisation' | 'payment', _previous: Result, form: FormData): Promise<Result> {
   const { db } = await requireStaff('settings_write');
   const uploads: Upload[] = [];
@@ -300,7 +347,7 @@ export async function saveStaff(id: string | null, _previous: Result, form: Form
     const name = limited(formText(form, 'name'), 120, 1);
     if (!role.success) throw new Error('Choose a staff role.');
     if (!id) {
-      const email = z.email().max(254).safeParse(formText(form, 'email'));
+      const email = z.email().max(254).safeParse(formText(form, 'email').toLowerCase());
       const password = String(form.get('password') ?? '');
       if (!email.success || password.length < 12 || password.length > 128) throw new Error('Enter a valid staff email and a unique password of at least 12 characters.');
       const result = await serviceClient().auth.admin.createUser({ email: email.data, password, email_confirm: true });
@@ -319,4 +366,41 @@ export async function saveStaff(id: string | null, _previous: Result, form: Form
   } catch (error) { return { error: actionError(error) }; }
   revalidatePath('/admin/staff');
   return { success: created ? 'Staff account created.' : 'Staff access updated.' };
+}
+
+export async function updateStaffSignIn(id: string, field: 'email' | 'password', _previous: Result, form: FormData): Promise<Result> {
+  const { db, profile, managementSchema } = await requireStaff('staff_manage');
+  if (!isUuid(id) || (field !== 'email' && field !== 'password')) return { error: actionError(new Error('INVALID_REQUEST')) };
+  if (id === profile.user_id && field === 'password') return { error: 'Use Change password to update your own password.' };
+
+  const account = await db.from('staff_profiles').select('user_id').eq('user_id', id).maybeSingle();
+  if (account.error || !account.data) return { error: 'This staff account could not be found.' };
+
+  let update: { email: string; email_confirm: true } | { password: string };
+  if (field === 'email') {
+    const email = z.email().max(254).safeParse(formText(form, 'email').toLowerCase());
+    if (!email.success) return { error: 'Enter a valid staff sign-in email.' };
+    update = { email: email.data, email_confirm: true };
+  } else {
+    const password = String(form.get('password') ?? '');
+    if (password.length < 12 || password.length > 128 || password !== form.get('confirmation')) {
+      return { error: 'Enter matching passwords of at least 12 characters.' };
+    }
+    update = { password };
+  }
+
+  const { error } = await serviceClient().auth.admin.updateUserById(id, update);
+  if (error) {
+    if (error.code === 'email_exists' || error.code === 'user_already_exists') return { error: 'That email belongs to another account.' };
+    return { error: field === 'email' ? 'The sign-in email could not be updated.' : 'The password could not be reset. Try a different password.' };
+  }
+
+  if (managementSchema) {
+    const audit = await db.rpc('audit_staff_sign_in_change', { staff_key: id, changed_field: field });
+    if (audit.error) console.error('Unable to audit staff sign-in change', audit.error.code);
+  } else {
+    await auditManagementChange(profile.user_id, 'staff.sign_in_updated', id, null, { field });
+  }
+  revalidatePath('/admin/staff');
+  return { success: field === 'email' ? 'Sign-in email updated.' : 'Password reset.' };
 }

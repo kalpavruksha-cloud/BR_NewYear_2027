@@ -57,14 +57,15 @@ export function StaffFrame({ staff, roleLabel, children }: { staff: Staff; roleL
       </button>
       <nav id="staff-navigation" aria-label="Staff modules">
         {visibleItems.map(({ href, name, icon: Icon }) =>
-          <Link key={href} href={href} aria-current={selected === href ? 'page' : undefined} title={name} aria-label={name}><Icon size={17} /><span>{name}</span></Link>)}
+          <Link key={href} href={href} prefetch={quickLinks.includes(href) ? undefined : false}
+            aria-current={selected === href ? 'page' : undefined} title={name} aria-label={name}><Icon size={17} /><span>{name}</span></Link>)}
         <form action={signOut}><button type="submit" title="Logout" aria-label="Logout"><LogOut size={17} /><span>Logout</span></button></form>
       </nav>
     </aside>
     <div className="staff-content">
       <header className="admin-top">
         <span><strong>{staff.display_name}</strong><span className="tiny muted ml-2">{roleLabel}</span></span>
-        <div className="inline tiny"><Link className="text-link" href="/admin/account"><UserRound size={14} /> Account</Link>
+        <div className="inline tiny"><Link className="text-link" href="/admin/account"><UserRound size={14} /> Change password</Link>
           <Link className="text-link" href="/"><House size={14} /> Public site</Link>
           <Link className="text-link" href="/install"><Smartphone size={14} /> Install app</Link>
           {staff.role === 'entry_staff' && <Link className="text-link" href="/entry"><DoorOpen size={14} /> Entry</Link>}

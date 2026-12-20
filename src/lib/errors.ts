@@ -3,6 +3,7 @@ const known: Record<string, string> = {
   EVENT_MISSING: 'This event is no longer available.',
   EVENT_ARCHIVED: 'This event is archived and closed to new bookings.',
   EVENT_HAS_BOOKINGS: 'This event has booking history. Open the event and choose Archive event.',
+  CATEGORY_REMOVED: 'This ticket category has been removed. Return to the categories list to choose another.',
   INVALID_LINK: 'This booking link is incomplete or invalid.',
   BOOKINGS_CLOSED: 'Bookings are closed for this event.',
   TERMS_CHANGED: 'The event terms have changed. Refresh the page and review the latest terms.',

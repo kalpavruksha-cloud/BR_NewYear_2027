@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Plus } from 'lucide-react';
-import { duplicateEvent, removeEvent, saveCategory, saveEvent } from '@/app/actions/admin';
+import { duplicateEvent, removeEvent, removeTicketCategory, saveCategory, saveEvent } from '@/app/actions/admin';
 import { requireStaff } from '@/lib/auth';
 import { dateTime, first, isUuid, money, type Category, type EventSummary, type EventView, type Search } from '@/lib/domain';
 import { getCatalog } from '@/lib/public-data';
@@ -93,13 +93,15 @@ export async function EventEdit({ id, search, preview }: { id: string | null; se
 }
 
 export async function CategoriesAdmin({ search }: { search: Search }) {
-  const { db } = await requireStaff('event_write');
+  const { db, profile, managementSchema } = await requireStaff('event_write');
+  const canRemove = profile.role === 'super_admin';
   const eventsResult = await db.from('events').select('id,name').order('created_at', { ascending: false });
   errorIf(eventsResult.error);
   const events = (eventsResult.data ?? []) as Pick<EventSummary,'id' | 'name'>[];
   const wanted = first(search.event);
   const event = events.find((row) => row.id === wanted) ?? events[0];
-  const categoriesResult = event ? await db.from('ticket_categories').select('*').eq('event_id', event.id).order('display_order').order('name') : null;
+  const query = event ? db.from('ticket_categories').select('*').eq('event_id', event.id).order('display_order').order('name') : null;
+  const categoriesResult = managementSchema && query ? await query.is('archived_at', null) : await query;
   errorIf(categoriesResult?.error);
   const categories = (categoriesResult?.data ?? []) as Category[];
   const category = categories.find((row) => row.id === first(search.category));
@@ -107,12 +109,25 @@ export async function CategoriesAdmin({ search }: { search: Search }) {
     <Heading title="Ticket categories">Manage pass types, pricing, guest entitlements and order of display.</Heading>
     <EventPicker events={events} current={event?.id} /><Saved search={search} />
     {event ? <>
-      {!!categories.length && <div className="card table-scroll"><table><thead><tr><th>Category</th><th>Regular price</th><th>Guests / pass</th><th>Category limit</th><th>Status</th></tr></thead>
+      {!!categories.length && <div className="card table-scroll"><table><thead><tr><th>Category</th><th>Regular price</th><th>Guests / pass</th><th>Category limit</th><th>Status</th>
+        {canRemove && <th>Actions</th>}</tr></thead>
         <tbody>{categories.map((item) => <tr key={item.id}><td><Link className="text-link" href={'/admin/ticket-categories?event=' + event.id + '&category=' + item.id}>{item.name}</Link></td>
           <td>{money(item.price_paise)}</td><td>{item.guests_per_ticket}</td><td>{item.inventory_limit ?? 'Event capacity'}</td>
-          <td><Status value={item.active ? 'active' : 'inactive'} /></td></tr>)}</tbody></table></div>}
+          <td><Status value={item.active ? 'active' : 'inactive'} /></td>
+          {canRemove && <td><Link className="text-link" prefetch={false} aria-label={'Delete ' + item.name}
+            href={'/admin/ticket-categories?event=' + event.id + '&category=' + item.id + '#category-removal'}>Delete</Link></td>}</tr>)}</tbody></table></div>}
       <div className="split"><h2 className="feature-title">{category ? 'Edit ' + category.name : 'New category'}</h2>
         {category && <Link href={'/admin/ticket-categories?event=' + event.id} className="button secondary">Add category</Link>}</div>
+      {category && canRemove && <section className="card stack" id="category-removal">
+        <h3 className="feature-title">Delete category</h3>
+        <p className="tiny muted">Remove {category.name} from the categories list and stop new sales for it. {managementSchema
+          ? 'Categories used in bookings are archived to preserve ticket and payment history.'
+          : 'For a category with bookings, turn off new bookings in its settings.'}</p>
+        <StaffForm key={category.id} className="stack" action={removeTicketCategory.bind(null, event.id, category.id)}>
+          <Toggle name="confirmed" required>Confirm removal of this category</Toggle>
+          <div><Submit className="button danger">Delete category</Submit></div>
+        </StaffForm>
+      </section>}
       <CategoryEditor key={category?.id ?? event.id} category={category} action={saveCategory.bind(null, event.id, category?.id ?? null)} />
     </> : <Empty>Create an event before adding ticket categories.</Empty>}
   </>;

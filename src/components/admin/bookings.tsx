@@ -6,7 +6,7 @@ import { createCounter, updateBookingContact } from '@/app/actions/booking';
 import { cancelBooking, recordRefund, setGuestListVisibility } from '@/app/actions/admin';
 import { getStaff, requireStaff } from '@/lib/auth';
 import { artwork } from '@/lib/supabase';
-import { dateTime, first, guestListStatus, isUuid, label, money, reservationLink, ticketDownloadPath, type EventView, type Line, type Search } from '@/lib/domain';
+import { dateTime, first, guestListStatus, isUuid, label, money, reservationLink, ticketDownloadPath, type EventSummary, type EventView, type Line, type Search } from '@/lib/domain';
 import { queryFilters } from '@/lib/validation';
 import { BookingForm, EventPicker } from '@/components/booking-form';
 import { StaffForm } from '@/components/staff-forms';
@@ -76,28 +76,46 @@ export async function BookingRegister({ search }: { search: Search }) {
 }
 
 export async function NewDeskBooking({ search, complimentary = false }: { search: Search; complimentary?: boolean }) {
-  const { db, profile } = await requireStaff(complimentary ? 'finance_manage' : 'desk_book');
+  const { db, profile, managementSchema } = await requireStaff(complimentary ? 'finance_manage' : 'desk_book');
   const agent = profile.role === 'booking_staff';
-  const events = await db.from('events').select('id,name').in('status', ['published', 'booking_open', 'booking_closed'])
-    .is('archived_at', null).gt('ends_at', new Date().toISOString()).order('starts_at');
-  errorIf(events.error);
-  const options = events.data ?? [];
-  const selected = options.find((event) => event.id === first(search.event)) ?? options[0];
-  const result = selected ? await db.rpc('staff_event', { event_key: selected.id }) : null;
-  errorIf(result?.error);
-  const view = result?.data as EventView | undefined;
+  const event = first(search.event);
+  let events: Pick<EventSummary, 'id' | 'name'>[];
+  let selectedId: string | undefined;
+  let view: EventView | null;
+  if (managementSchema) {
+    const result = await db.rpc('staff_booking_page', { event_key: isUuid(event) ? event : null, complimentary });
+    errorIf(result.error);
+    const page = result.data as {
+      events: Pick<EventSummary, 'id' | 'name'>[]; selected_id: string | null; view: EventView | null;
+    };
+    events = page.events;
+    selectedId = page.selected_id ?? undefined;
+    view = page.view;
+  } else {
+    const [options, requested] = await Promise.all([
+      db.from('events').select('id,name').in('status', ['published', 'booking_open', 'booking_closed'])
+        .is('archived_at', null).gt('ends_at', new Date().toISOString()).order('starts_at'),
+      isUuid(event) ? db.rpc('staff_event', { event_key: event }) : null,
+    ]);
+    errorIf(options.error);
+    events = options.data ?? [];
+    selectedId = (events.find(({ id }) => id === event) ?? events[0])?.id;
+    const selected = selectedId === event ? requested : selectedId ? await db.rpc('staff_event', { event_key: selectedId }) : null;
+    errorIf(selected?.error);
+    view = selected?.data ?? null;
+  }
   return <>
     <Heading title={complimentary ? 'Complimentary passes' : 'New booking'}
       action={!complimentary && <div className="inline tiny">
         <Link href="/admin/guide" className="text-link">Booking guide</Link>
         {!agent && <Link href="/admin/bookings" className="text-link">Guest list</Link>}
       </div>}>
-      {complimentary ? 'Issue an authorised complimentary ticket using the event’s shared capacity.' : selected?.name}
+      {complimentary ? 'Issue an authorised complimentary ticket using the event’s shared capacity.' : view?.event.name}
     </Heading>
-    {options.length > 1 && <EventPicker events={options} current={selected?.id} />}
-    {view && selected ? complimentary ? <BookingForm key={selected.id} view={view} mode="complimentary" request={randomUUID()}
-      action={createCounter.bind(null, selected.id, true)} images={Object.fromEntries(view.categories.map((c) => [c.id, artwork(c.image_path) ?? '']))} />
-      : <StaffBookingForm key={selected.id} view={view} request={randomUUID()} administrator={profile.role === 'super_admin'} />
+    {events.length > 1 && <EventPicker events={events} current={selectedId} />}
+    {view ? complimentary ? <BookingForm key={view.event.id} view={view} mode="complimentary" request={randomUUID()}
+      action={createCounter.bind(null, view.event.id, true)} images={Object.fromEntries(view.categories.map((c) => [c.id, artwork(c.image_path) ?? '']))} />
+      : <StaffBookingForm key={view.event.id} view={view} request={randomUUID()} administrator={profile.role === 'super_admin'} />
       : <Empty>{agent ? 'No events are available for bookings. Check with your administrator.'
         : 'Publish an event and add its passes to take bookings.'}</Empty>}
     {complimentary && <Link className="text-link tiny w-fit" href="/admin/bookings?source=complimentary">View complimentary booking history →</Link>}

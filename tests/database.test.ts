@@ -40,7 +40,7 @@ type Desk = { id: string; reference: string };
 before(async () => {
   await db.exec(
     "create role anon; create role authenticated; create role service_role bypassrls;" +
-    "create schema auth; create schema storage; create table auth.users(id uuid primary key);" +
+    "create schema auth; create schema storage; create table auth.users(id uuid primary key,email text);" +
     "create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;" +
     "create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);" +
     "create table storage.objects(bucket_id text,name text,primary key(bucket_id,name));",
@@ -50,7 +50,7 @@ before(async () => {
   }
   const reservedRoles = ['super_admin','event_manager','booking_staff','payment_verifier','entry_staff'];
   for (const [index, [name, id]] of Object.entries(staff).entries()) {
-    await db.query('insert into auth.users(id) values($1)', [id]);
+    await db.query('insert into auth.users(id,email) values($1,$2)', [id, name + '@example.test']);
     if (reservedRoles[index]) await db.query('insert into public.staff_profiles(user_id,role,display_name) values($1,$2,$3)', [id,reservedRoles[index],name]);
   }
   await db.exec("insert into storage.objects values('payment-qr','restaurant/test.png')");
@@ -149,6 +149,74 @@ test('draft remains private and guest and staff permissions protect data and fun
   await assert.rejects(asRole('authenticated', staff.gate, () => scalar("select public.save_settings('payment','{}') value")), /FORBIDDEN/);
   assert.equal(await asRole('authenticated', staff.outsider, () => scalar("select public.has_permission('event_write') value")), false);
   assert.equal(await scalar("select public value from storage.buckets where id='payment-screenshots'"), false);
+});
+
+test('removing a pass deletes unused categories and keeps existing reservations payable', async () => {
+  const event = await fixture(8);
+  const unused = await asRole('authenticated', staff.admin, () => scalar<string>(
+    'select public.save_category($1,null,$2) value', [event.id, JSON.stringify({name:'Unused pass',price_paise:99900,guests_per_ticket:1})],
+  ));
+  const remove = (id: string, actor = staff.admin) => asRole('authenticated', actor, () => scalar(
+    'select public.remove_ticket_category($1,$2) value', [event.id,id],
+  ));
+  const hold = await staffHold(event);
+  await assert.rejects(remove(unused, staff.manager), /FORBIDDEN/);
+  await remove(unused);
+  await remove(event.category);
+  await remove(event.category);
+  assert.equal(await scalar('select count(*)::int value from public.ticket_categories where id=$1', [unused]), 0);
+  assert.equal(await scalar('select archived_at is not null and not active value from public.ticket_categories where id=$1', [event.category]), true);
+  await assert.rejects(staffHold(event), /INVALID_SELECTION/);
+  await assert.rejects(asRole('authenticated', staff.admin, () => scalar(
+    'select public.save_category($1,$2,$3) value', [event.id,event.category,JSON.stringify({active:true})],
+  )), /CATEGORY_REMOVED/);
+  const duplicated = await asRole('authenticated', staff.admin, () => scalar<string>(
+    'select public.duplicate_event($1,$2,$3,$4) value', [event.id,'Category copy','category-copy-' + sequence,'BR-TEST'],
+  ));
+  assert.equal(await scalar('select count(*)::int value from public.ticket_categories where event_id=$1', [duplicated]), 0);
+  await collectHold(hold);
+  assert.equal(await scalar('select count(*)::int value from public.tickets where booking_id=$1', [hold.id]), 1);
+});
+
+test('deleting a customer record preserves booking, payment and ticket snapshots', async () => {
+  const event = await fixture(8);
+  const mobile = '9000000099';
+  const booking = await asRole('authenticated', staff.desk, () => scalar<Desk>(
+    'select public.counter_booking($1,$2,false,$3) value', [event.id,JSON.stringify(order(event, {
+      mobile, mode:'cash', independently_verified:true, received_paise:100000,
+    })),randomUUID()],
+  ));
+  const oldId = await scalar<string>('select customer_id value from public.bookings where id=$1', [booking.id]);
+  const remove = (actor: string) => asRole('authenticated', actor, () => scalar('select public.delete_customer_record($1) value', [oldId]));
+  await assert.rejects(remove(staff.desk), /FORBIDDEN/);
+  await remove(staff.admin);
+  await remove(staff.admin);
+  assert.equal(await scalar('select count(*)::int value from public.customers where id=$1', [oldId]), 0);
+  assert.deepEqual(await scalar('select jsonb_build_object(\'customer_id\',customer_id,\'mobile\',mobile,\'status\',status) value from public.bookings where id=$1', [booking.id]),
+    {customer_id:null,mobile,status:'confirmed'});
+  assert.equal(await scalar('select count(*)::int value from public.payments where booking_id=$1', [booking.id]), 1);
+  assert.equal(await scalar('select count(*)::int value from public.tickets where booking_id=$1', [booking.id]), 1);
+  await reserve(event, { mobile });
+  assert.notEqual(await scalar('select id value from public.customers where mobile=$1', [mobile]), oldId);
+});
+
+test('staff context and booking options preserve permission boundaries and staff emails stay admin-only', async () => {
+  const event = await fixture(6);
+  const access = await asRole('authenticated', staff.desk, () => scalar<{ user_id: string; permissions: string[] }>('select public.staff_access() value'));
+  assert.equal(access.user_id, staff.desk);
+  assert.ok(access.permissions.includes('desk_book'));
+  assert.ok(!access.permissions.includes('staff_manage'));
+  assert.equal(await asRole('authenticated', staff.outsider, () => scalar('select public.staff_access() value')), null);
+  const email = await asRole('authenticated', staff.admin, () => scalar('select email value from public.staff_accounts() where user_id=$1', [staff.desk]));
+  assert.equal(email, 'desk@example.test');
+  await assert.rejects(asRole('authenticated', staff.desk, () => scalar('select count(*) value from public.staff_accounts()')), /FORBIDDEN/);
+  await assert.rejects(asRole('anon', null, () => scalar('select public.staff_access() value')), /permission denied/);
+  const deskPage = await asRole('authenticated', staff.desk, () => scalar<{ selected_id: string; view: { available_guests: number } }>(
+    'select public.staff_booking_page($1,false) value', [event.id],
+  ));
+  assert.equal(deskPage.selected_id, event.id);
+  assert.equal(deskPage.view.available_guests, 6);
+  await assert.rejects(asRole('authenticated', staff.desk, () => scalar('select public.staff_booking_page($1,true) value', [event.id])), /FORBIDDEN/);
 });
 
 test('online reservation snapshots the order, payment is manually verified and the ticket is issued once', async () => {

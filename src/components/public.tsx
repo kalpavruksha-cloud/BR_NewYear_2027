@@ -74,8 +74,8 @@ export function HowToBook() {
   return <section id="how-to-book" className="section how-section"><div className="wrap stack">
     <p className="eyebrow">Reservations</p><h2 className="section-title">How to book</h2>
     <div className="grid-3 mt-2">
-      <article className="card step-card"><TicketIcon size={25} /><h3 className="feature-title">Choose your passes</h3><p className="muted">Select an event and reserve tickets for your group.</p></article>
-      <article className="card step-card"><ShieldCheck size={25} /><h3 className="feature-title">Pay by UPI</h3><p className="muted">Use the restaurant’s payment details to pay, then submit your reference and screenshot for review.</p></article>
+      <article className="card step-card"><TicketIcon size={25} /><h3 className="feature-title">Choose your passes</h3><p className="muted">Open the event page and follow its booking instructions. If staff take reservations, call or WhatsApp the booking team.</p></article>
+      <article className="card step-card"><ShieldCheck size={25} /><h3 className="feature-title">Pay by UPI</h3><p className="muted">Follow the instructions on your payment page, then submit your payment reference and screenshot for review.</p></article>
       <article className="card step-card"><CircleHelp size={25} /><h3 className="feature-title">Get your ticket</h3><p className="muted">Open your private booking link to download your ticket once payment is verified.</p></article>
     </div>
   </div></section>;
