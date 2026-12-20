@@ -2,7 +2,7 @@
 
 import { FileUp, LoaderCircle, Share2 } from 'lucide-react';
 import { useState } from 'react';
-import { ticketWhatsAppMessage } from '@/lib/domain';
+import { guestLink, ticketWhatsAppMessage } from '@/lib/domain';
 import { CopyButton } from './ui';
 
 export function ShareTicketPdf({ path, serial }: { path: string; serial: string }) {
@@ -53,22 +53,20 @@ export function ShareTicketPdf({ path, serial }: { path: string; serial: string 
 
 export function TicketShare({ path, pdfPath, serial }: { path: string; pdfPath: string; serial: string }) {
   const [feedback, setFeedback] = useState('');
-  const ticketUrl = () => new URL(path, window.location.origin).href;
-  function shareOnWhatsApp() {
-    const message = ticketWhatsAppMessage('Brindavan Resto ticket ' + serial, path, pdfPath, window.location.origin);
-    window.location.href = 'https://wa.me/?' + new URLSearchParams({ text: message });
-  }
+  const title = 'Brindavan Resto ticket ' + serial;
+  const ticketUrl = guestLink(path);
+  const whatsapp = 'https://wa.me/?' + new URLSearchParams({ text: ticketWhatsAppMessage(title, path, pdfPath) });
   async function share() {
     try {
-      if (navigator.share) await navigator.share({ title: 'Brindavan Resto ticket ' + serial, url: ticketUrl() });
-      else shareOnWhatsApp();
+      if (navigator.share) await navigator.share({ title, url: ticketUrl });
+      else window.location.href = whatsapp;
     } catch (error) {
       if (!(error instanceof DOMException) || error.name !== 'AbortError') setFeedback('Sharing unavailable. Copy the ticket link to share it.');
     }
   }
-  return <><CopyButton value={path} text="Copy ticket link" />
+  return <><CopyButton value={ticketUrl} text="Copy ticket link" />
     <button type="button" className="button secondary" onClick={share}><Share2 size={16} /> Share ticket</button>
-    <button type="button" className="button secondary" onClick={shareOnWhatsApp}>Share on WhatsApp</button>
+    <a className="button secondary" href={whatsapp} rel="noreferrer">Share on WhatsApp</a>
     <ShareTicketPdf path={pdfPath} serial={serial} />
     {feedback && <p role="status" className="notice">{feedback}</p>}</>;
 }

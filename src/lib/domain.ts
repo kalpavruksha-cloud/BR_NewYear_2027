@@ -82,13 +82,14 @@ export const guestListStatus = (value: string) =>
   value === 'payment_pending' ? 'On hold' : value === 'under_verification' ? 'Payment to verify' : label(value);
 export const reservationLink = (reference: string, token: string) => '/payment/' + encodeURIComponent(reference) + '?token=' + encodeURIComponent(token);
 export const statusLink = (reference: string, token: string) => '/booking-status?' + new URLSearchParams({ reference, token });
+export const guestLink = (path: string) => new URL(path, 'https://brindavanresto.kalpavrukshawealth.com').href;
 export const bookingWhatsAppHref = (bookingMobile: string, text: string) =>
   'https://wa.me/91' + bookingMobile + '?' + new URLSearchParams({ text });
 export const ticketDownloadPath = (token: string, format: 'pdf' | 'png' | 'print' = 'pdf') =>
   '/api/tickets/' + encodeURIComponent(token) + '/download?format=' + format;
-export function ticketWhatsAppMessage(message: string, path: string, pdfPath: string, origin: string) {
-  return message + '\n\nView ticket\n' + new URL(path, origin).href
-    + '\n\nDownload ticket PDF\n' + new URL(pdfPath, origin).href;
+export function ticketWhatsAppMessage(message: string, path: string, pdfPath: string) {
+  return message + '\n\nView ticket\n' + guestLink(path)
+    + '\n\nDownload ticket PDF\n' + guestLink(pdfPath);
 }
 export const isToken = (value: string) => /^[0-9a-f]{64}$/.test(value);
 export const isReference = (value: string) => /^BR-[A-Z0-9]{2,16}-[0-9]{6,19}$/.test(value);

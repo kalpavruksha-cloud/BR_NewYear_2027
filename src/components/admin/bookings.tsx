@@ -6,7 +6,7 @@ import { createCounter, updateBookingContact } from '@/app/actions/booking';
 import { cancelBooking, recordRefund, setGuestListVisibility } from '@/app/actions/admin';
 import { getStaff, requireStaff } from '@/lib/auth';
 import { artwork } from '@/lib/supabase';
-import { dateTime, first, guestListStatus, isUuid, label, money, reservationLink, ticketDownloadPath, type EventSummary, type EventView, type Line, type Search } from '@/lib/domain';
+import { dateTime, first, guestLink, guestListStatus, isUuid, label, money, reservationLink, ticketDownloadPath, type EventSummary, type EventView, type Line, type Search } from '@/lib/domain';
 import { queryFilters } from '@/lib/validation';
 import { BookingForm, EventPicker } from '@/components/booking-form';
 import { StaffForm } from '@/components/staff-forms';
@@ -189,7 +189,7 @@ export async function BookingDetail({ id }: { id: string }) {
     {ticketLinks && <section className="card stack staff-next-action">
       <div className="split"><div><h2 className="feature-title inline"><Ticket size={21} /> Ticket ready</h2>
         <p className="tiny muted mt-1">{guestCount} · {t?.serial}</p></div>
-        <Link className="button secondary" href={ticketLinks.path}>View & print ticket <ArrowUpRight size={17} /></Link></div>
+        <a className="button secondary" href={guestLink(ticketLinks.path)}>View & print ticket <ArrowUpRight size={17} /></a></div>
       {canBook && <ShareWithGuest type="ticket" path={ticketLinks.path} pdf={ticketLinks.pdf} bookingMobile={b.mobile}
         message={'Hi ' + b.name + ', booking ' + b.reference + ' for ' + guestCount + ' at ' + b.event?.name
           + ' is confirmed. Open this ticket to find your entry QR.'} />}

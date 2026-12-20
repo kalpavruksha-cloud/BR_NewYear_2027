@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Download, Smartphone, Wallet } from 'lucide-react';
 import { notFound, redirect } from 'next/navigation';
 import { getBooking } from '@/lib/public-data';
-import { dateTime, first, money, statusLink } from '@/lib/domain';
+import { dateTime, first, guestLink, money, statusLink } from '@/lib/domain';
 import { CopyButton } from '@/components/ui';
 import { PaymentForm } from '@/components/payment-form';
 import { ReservationInvitation } from '@/components/reservation-invitation';
@@ -55,7 +55,7 @@ export default async function PaymentPage({ params, searchParams }: PageProps<'/
           {qr && <a className="button secondary" href={qr + '&download=1'} download><Download size={16} /> Download QR</a>}
         </div>
         {booking.payment.instructions && <p className="wrap-text muted">{booking.payment.instructions}</p>}
-        <div className="inline"><CopyButton value={status} text="Copy private booking link" /></div>
+        <div className="inline"><CopyButton value={guestLink(status)} text="Copy private booking link" /></div>
       </article>}
       <PaymentForm reference={reference} token={token} maxBytes={booking.payment.screenshot_limit_bytes} />
     </div>

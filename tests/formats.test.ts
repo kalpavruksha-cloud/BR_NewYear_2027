@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { unzipSync, strFromU8 } from 'fflate';
 import { RGBLuminanceSource, HybridBinarizer, BinaryBitmap, QRCodeReader } from '@zxing/library';
 import { csv, excel } from '../src/lib/reports';
-import { blankOrganisation, bookingWhatsAppHref, ticketDownloadPath, ticketWhatsAppMessage, type Ticket } from '../src/lib/domain';
+import { blankOrganisation, bookingWhatsAppHref, guestLink, reservationLink, statusLink, ticketDownloadPath, ticketWhatsAppMessage, type Ticket } from '../src/lib/domain';
 import { entryCode, entryQrText } from '../src/lib/entry';
 import { checkoutSchema, eventSaveIssue, eventSlugFromName, normaliseMobile, paise, queryFilters } from '../src/lib/validation';
 import { renderTicket } from '../src/lib/ticket-render';
@@ -55,25 +55,31 @@ test('event save validation identifies the missing publication details and allow
   assert.match(eventSaveIssue({ ...event, status: 'draft', booking_closes_at: '2027-01-11T02:00:00+05:30' }) ?? '', /Bookings close.*before Event closes/);
 });
 
-test('the booking WhatsApp message targets the registered Indian mobile and preserves the private link', () => {
-  const message = 'Your booking is ready\nhttps://example.test/payment/BR-NY27-000001?token=abc&source=desk';
+const guestOrigin = 'https://brindavanresto.kalpavrukshawealth.com';
+
+test('the booking WhatsApp message uses the restaurant domain and preserves the private link', () => {
+  const reference = 'BR-NY27-000001';
+  const token = '8e'.repeat(32);
+  const payment = guestLink(reservationLink(reference, token));
+  const message = 'Your booking is ready\n' + payment;
   const link = new URL(bookingWhatsAppHref(normaliseMobile('+91 98765 43210'), message));
   assert.equal(link.origin, 'https://wa.me');
   assert.equal(link.pathname, '/919876543210');
   assert.equal(link.searchParams.get('text'), message);
+  assert.equal(payment, guestOrigin + '/payment/' + reference + '?token=' + token);
+  assert.equal(guestLink(statusLink(reference, token)), guestOrigin + '/booking-status?reference=' + reference + '&token=' + token);
 });
 
-test('a WhatsApp ticket message contains a private ticket page and a direct PDF link', () => {
-  const origin = 'https://example.test';
+test('the WhatsApp ticket page and direct PDF links both use the restaurant domain', () => {
   const token = '8e'.repeat(32);
   const path = '/ticket/' + token;
   const pdf = ticketDownloadPath(token);
-  const message = ticketWhatsAppMessage('Your tickets are ready.', path, pdf, origin);
+  const message = ticketWhatsAppMessage('Your tickets are ready.', path, pdf);
   const url = new URL(bookingWhatsAppHref('9876543210', message));
   assert.equal(url.pathname, '/919876543210');
   assert.equal(url.searchParams.get('text'), [
-    'Your tickets are ready.', 'View ticket\n' + origin + path,
-    'Download ticket PDF\n' + origin + '/api/tickets/' + token + '/download?format=pdf',
+    'Your tickets are ready.', 'View ticket\n' + guestOrigin + path,
+    'Download ticket PDF\n' + guestOrigin + '/api/tickets/' + token + '/download?format=pdf',
   ].join('\n\n'));
 });
 

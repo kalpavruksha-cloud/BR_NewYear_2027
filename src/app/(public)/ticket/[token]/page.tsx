@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { Download, Printer, Ticket as TicketIcon } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { entryQrText } from '@/lib/entry';
-import { dateTime, ticketDownloadPath } from '@/lib/domain';
+import { dateTime, guestLink, ticketDownloadPath } from '@/lib/domain';
 import { getTicket } from '@/lib/public-data';
 import { contactHref, cover } from '@/components/public';
 import { Status } from '@/components/ui';
@@ -51,9 +51,9 @@ export default async function TicketPage({ params }: PageProps<'/ticket/[token]'
       </div>
     </div>
     {ticket.valid && <div className="inline print-hide">
-      <a className="button" href={pdfPath}><Download size={16} /> Download PDF</a>
+      <a className="button" href={guestLink(pdfPath)}><Download size={16} /> Download PDF</a>
       <a className="button secondary" href={ticketDownloadPath(token, 'png')}><Download size={16} /> Download PNG</a>
-      <a className="button secondary" href={ticketDownloadPath(token, 'print')} target="_blank" rel="noreferrer"><Printer size={16} /> Print ticket</a>
+      <a className="button secondary" href={guestLink(ticketDownloadPath(token, 'print'))} target="_blank" rel="noreferrer"><Printer size={16} /> Print ticket</a>
       <TicketShare path={path} pdfPath={pdfPath} serial={ticket.serial} />
     </div>}
   </section>;

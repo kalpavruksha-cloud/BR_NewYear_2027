@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ClipboardList, Ticket } from 'lucide-react';
 import { getBooking } from '@/lib/public-data';
-import { dateTime, first, money, reservationLink, statusLink } from '@/lib/domain';
+import { dateTime, first, guestLink, money, reservationLink, statusLink } from '@/lib/domain';
 import { CopyButton, Field, Status } from '@/components/ui';
 import { ReservationInvitation } from '@/components/reservation-invitation';
 
@@ -47,7 +47,7 @@ export default async function BookingStatus({ searchParams }: PageProps<'/bookin
         {booking.can_submit && <Link href={reservationLink(reference, token)} className="button">
           {booking.status === 'payment_rejected' ? 'Correct payment details' : booking.status === 'expired' ? 'Submit an earlier payment' : 'Continue to payment'}
         </Link>}
-        <CopyButton value={statusLink(reference, token)} text="Copy private booking link" />
+        <CopyButton value={guestLink(statusLink(reference, token))} text="Copy private booking link" />
       </div>
     </article>}
   </section>;
