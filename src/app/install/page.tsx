@@ -2,7 +2,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Smartphone } from 'lucide-react';
 import { InstallAppButton } from '@/components/phone-app';
-import { ThemeSwitch } from '@/components/theme-switch';
 
 export const metadata = {
   title: 'Install on your phone',
@@ -21,7 +20,6 @@ export default function InstallPage() {
     <div className="inline">
       <InstallAppButton />
       <Link className="button secondary" href="/admin">Open staff portal <ArrowRight size={16} /></Link>
-      <ThemeSwitch />
     </div>
     <div className="grid-2">
       <section className="card stack" aria-labelledby="install-android">

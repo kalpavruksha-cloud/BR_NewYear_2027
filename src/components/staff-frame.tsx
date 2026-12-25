@@ -10,7 +10,6 @@ import {
 import { signOut } from '@/app/actions/auth';
 import type { Role, Staff } from '@/lib/domain';
 import { RestaurantLogo } from './restaurant-logo';
-import { ThemeSwitch } from './theme-switch';
 
 const items: { href: string; name: string; icon: typeof Ticket; roles: Role[] }[] = [
   { href: '/admin/bookings', name: 'Guest list', icon: ClipboardList, roles: ['event_manager'] },
@@ -65,11 +64,11 @@ export function StaffFrame({ staff, roleLabel, children }: { staff: Staff; roleL
     <div className="staff-content">
       <header className="admin-top">
         <span><strong>{staff.display_name}</strong><span className="tiny muted ml-2">{roleLabel}</span></span>
-        <div className="inline tiny"><Link className="text-link" href="/admin/account"><UserRound size={14} /> Change password</Link>
+        <div className="inline tiny">{staff.role !== 'booking_staff' &&
+          <Link className="text-link" href="/admin/account"><UserRound size={14} /> Change password</Link>}
           <Link className="text-link" href="/"><House size={14} /> Public site</Link>
           <Link className="text-link" href="/install"><Smartphone size={14} /> Install app</Link>
           {staff.role === 'entry_staff' && <Link className="text-link" href="/entry"><DoorOpen size={14} /> Entry</Link>}
-          <ThemeSwitch />
         </div>
       </header>
       <main className="admin-page stack" id="staff-content">{children}</main>

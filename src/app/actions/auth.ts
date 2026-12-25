@@ -29,6 +29,7 @@ export async function signOut() {
 
 export async function changePassword(_previous: Result, form: FormData): Promise<Result> {
   const { db, profile } = await requireStaff();
+  if (profile.role === 'booking_staff') return { error: 'Ask your administrator to reset your password.' };
   const currentPassword = String(form.get('current_password') ?? '');
   const password = String(form.get('password') ?? '');
   if (!currentPassword || currentPassword.length > 128) return { error: 'Enter your current password.' };

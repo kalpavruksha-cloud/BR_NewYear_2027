@@ -33,6 +33,12 @@ export async function BookingRegister({ search }: { search: Search }) {
   ]);
   [events.error, categories.error, register.error].forEach(errorIf);
   const data = register.data as { total: number; rows: RegisterRow[] };
+  const staffBookingIds = data.rows.filter((row) => row.source !== 'online').map((row) => row.id);
+  const attribution = canManage && staffBookingIds.length ? await db.from('bookings')
+    .select('id,creator:staff_profiles!bookings_created_by_fkey(display_name)').in('id', staffBookingIds) : null;
+  errorIf(attribution?.error);
+  const creators = (attribution?.data ?? []) as unknown as { id: string; creator: { display_name: string } | null }[];
+  const bookedBy = new Map(creators.map(({ id, creator }) => [id, creator?.display_name]));
   const newBooking = '/admin/bookings/new' + (filters.event ? '?event=' + filters.event : '');
   return <>
     <Heading title={removed ? 'Removed guests' : 'Guest list'} action={profile.role !== 'event_manager' &&
@@ -55,6 +61,7 @@ export async function BookingRegister({ search }: { search: Search }) {
           <strong>{row.name}</strong>
           <span className="tiny muted">{row.mobile} · {row.reference}</span>
           <span className="tiny muted">{row.event_name} · {row.source === 'counter' ? 'Staff booking' : label(row.source)}</span>
+          {bookedBy.get(row.id) && <span className="tiny muted">Booked by {bookedBy.get(row.id)}</span>}
         </div>
         <div className="guest-list-party">
           <strong className="inline"><UsersRound size={16} /> {row.guests} {row.guests === 1 ? 'guest' : 'guests'} · {money(row.total_paise)}</strong>
@@ -139,6 +146,7 @@ export async function BookingDetail({ id }: { id: string }) {
   [booking.error, items.error, reservation.error, ticket.error, link.error, payments.error, refunds.error, notes.error].forEach(errorIf);
   if (!booking.data) notFound();
   const b = booking.data;
+  if (agent && (b.source !== 'counter' || b.created_by !== profile.user_id)) notFound();
   const lines = (items.data ?? []) as Line[];
   const t = ticket.data;
   const expired = holdExpired(reservation.data?.expires_at);

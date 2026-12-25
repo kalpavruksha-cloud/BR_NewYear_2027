@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { staffHome, requireStaff } from '@/lib/auth';
 import { Dashboard, ReportAdmin } from '@/components/admin/dashboard';
+import { isUuid } from '@/lib/domain';
 import { CategoriesAdmin, EventEdit, EventsAdmin } from '@/components/admin/events';
 import { BookingDetail, BookingRegister, NewDeskBooking, TicketsAdmin } from '@/components/admin/bookings';
 import { BookingGuide } from '@/components/admin/booking-guide';
@@ -10,8 +11,13 @@ import { AccountAdmin, ActivityAdmin, CustomersAdmin, SettingsAdmin, StaffAdmin 
 export default async function AdminPage({ params, searchParams }: PageProps<'/admin/[[...module]]'>) {
   const { profile } = await requireStaff();
   const route = (await params).module ?? [];
+  const path = route.join('/');
+  const bookingReceipt = route.length === 2 && route[0] === 'bookings' && isUuid(route[1]);
+  if (profile.role === 'booking_staff' && path !== 'bookings/new' && path !== 'guide' && !bookingReceipt) {
+    redirect(staffHome(profile.role));
+  }
   const search = await searchParams;
-  switch (route.join('/')) {
+  switch (path) {
     case '': redirect(staffHome(profile.role));
     case 'dashboard': return <Dashboard search={search} />;
     case 'events': return <EventsAdmin search={search} />;

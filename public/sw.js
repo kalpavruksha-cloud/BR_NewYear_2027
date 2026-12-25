@@ -1,4 +1,4 @@
-const offlineCache = 'brindavan-offline-v1';
+const offlineCache = 'brindavan-offline-v2';
 const offlinePage = '/offline.html';
 
 self.addEventListener('install', (event) => {

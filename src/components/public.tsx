@@ -4,7 +4,6 @@ import { ArrowRight, CalendarDays, CircleHelp, MapPin, ShieldCheck, Ticket as Ti
 import { artwork } from '@/lib/supabase';
 import { dateLabel, httpsUrl, imageFallback, type Category, type EventSummary, type Organisation, money } from '@/lib/domain';
 import { RestaurantLogo } from './restaurant-logo';
-import { ThemeSwitch } from './theme-switch';
 import { Status } from './ui';
 
 export { imageFallback };
@@ -30,7 +29,6 @@ export function PublicHeader({ organisation }: { organisation: Organisation }) {
     <div className="nav-actions">
       <Link className="button secondary" href="/booking-status"><TicketIcon size={17} /> Booking status</Link>
       <Link className="button" href="/admin/login"><UserRound size={17} aria-hidden /> Staff login</Link>
-      <ThemeSwitch iconOnly />
     </div>
   </div></header>;
 }

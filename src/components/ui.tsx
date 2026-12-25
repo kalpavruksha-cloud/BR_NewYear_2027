@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, type ChangeEventHandler, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useId, useState, type ChangeEventHandler, type InputHTMLAttributes, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
-import { Check, Copy, LoaderCircle } from 'lucide-react';
+import { Check, Copy, Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { label, type Result } from '@/lib/domain';
 
 export function ResultMessage({ value }: { value: Result }) {
@@ -18,6 +18,24 @@ export function Submit({ children, className = 'button' }: { children: ReactNode
 
 export function Field({ title, hint, ...input }: InputHTMLAttributes<HTMLInputElement> & { title: string; hint?: string }) {
   return <label className="field"><span>{title}</span><input {...input} className="control" />{hint && <small className="muted">{hint}</small>}</label>;
+}
+
+export function PasswordField({ title, id, ...input }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { title: string }) {
+  const generatedId = useId();
+  const fieldId = id ?? generatedId;
+  const [visible, setVisible] = useState(false);
+  const toggleLabel = visible ? 'Hide' : 'Show';
+  const Icon = visible ? EyeOff : Eye;
+  return <div className="field">
+    <label htmlFor={fieldId}>{title}</label>
+    <div className="password-control">
+      <input {...input} id={fieldId} className="control" type={visible ? 'text' : 'password'} autoCapitalize="none" spellCheck={false} />
+      <button type="button" className="button secondary" aria-controls={fieldId}
+        aria-label={toggleLabel + ' ' + title.toLowerCase()} disabled={input.disabled} onClick={() => setVisible((value) => !value)}>
+        <Icon size={16} aria-hidden />{toggleLabel}
+      </button>
+    </div>
+  </div>;
 }
 
 export function Area({ title, name, defaultValue, required, maxLength = 10000 }: {

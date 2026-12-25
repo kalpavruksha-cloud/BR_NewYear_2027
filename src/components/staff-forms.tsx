@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, useState, type ReactNode } from 'react';
 import { changePassword, signIn } from '@/app/actions/auth';
-import { Area, Field, ResultMessage, Select, Submit, Toggle } from './ui';
+import { Area, Field, PasswordField, ResultMessage, Select, Submit, Toggle } from './ui';
 import { eventStates, label, localDateTime, type Category, type Event, type MenuGroup, type Result, type Section } from '@/lib/domain';
 import { requiredEventFields } from '@/lib/validation';
 
@@ -28,16 +28,16 @@ export function LoginForm({ configured }: { configured: boolean }) {
   return <StaffForm action={signIn} className="stack">
     {!configured && <p className="notice">Staff sign-in is unavailable until the booking database is configured.</p>}
     <Field title="Staff email" name="email" type="email" autoComplete="username" required disabled={!configured} />
-    <Field title="Password" name="password" type="password" autoComplete="current-password" required disabled={!configured} />
+    <PasswordField title="Password" name="password" autoComplete="current-password" required maxLength={128} disabled={!configured} />
     {configured ? <Submit>Sign in</Submit> : <button className="button" type="submit" disabled>Sign in</button>}
   </StaffForm>;
 }
 
 export function PasswordEditor() {
   return <StaffForm action={changePassword} submit="Update password">
-    <Field title="Current password" name="current_password" required type="password" maxLength={128} autoComplete="current-password" />
-    <Field title="New password" name="password" required type="password" minLength={12} maxLength={128} autoComplete="new-password" />
-    <Field title="Confirm new password" name="confirmation" required type="password" minLength={12} maxLength={128} autoComplete="new-password" />
+    <PasswordField title="Current password" name="current_password" required maxLength={128} autoComplete="current-password" />
+    <PasswordField title="New password" name="password" required minLength={12} maxLength={128} autoComplete="new-password" />
+    <PasswordField title="Confirm new password" name="confirmation" required minLength={12} maxLength={128} autoComplete="new-password" />
   </StaffForm>;
 }
 

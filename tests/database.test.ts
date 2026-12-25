@@ -204,8 +204,7 @@ test('staff context and booking options preserve permission boundaries and staff
   const event = await fixture(6);
   const access = await asRole('authenticated', staff.desk, () => scalar<{ user_id: string; permissions: string[] }>('select public.staff_access() value'));
   assert.equal(access.user_id, staff.desk);
-  assert.ok(access.permissions.includes('desk_book'));
-  assert.ok(!access.permissions.includes('staff_manage'));
+  assert.deepEqual(access.permissions, ['desk_book']);
   assert.equal(await asRole('authenticated', staff.outsider, () => scalar('select public.staff_access() value')), null);
   const email = await asRole('authenticated', staff.admin, () => scalar('select email value from public.staff_accounts() where user_id=$1', [staff.desk]));
   assert.equal(email, 'desk@example.test');

@@ -6,7 +6,7 @@ import { serviceClient } from '@/lib/supabase';
 import { dateTime, first, label, roles, type Organisation, type PaymentSettings, type Search, type Staff } from '@/lib/domain';
 import { StaffForm, PasswordEditor } from '@/components/staff-forms';
 import { RestaurantLogo } from '@/components/restaurant-logo';
-import { Area, Field, Select, Status, Submit, Toggle } from '@/components/ui';
+import { Area, Field, PasswordField, Select, Status, Submit, Toggle } from '@/components/ui';
 import { Empty, Heading, Saved, errorIf, searchUrl } from './common';
 
 const images = 'image/jpeg,image/png,image/webp';
@@ -107,10 +107,10 @@ export async function StaffAdmin() {
   }
   const roleOptions = roles.map((role) => [role, roleName[role]] as const);
   return <>
-    <Heading title="Staff management">Create individual accounts and assign permissions by role.</Heading>
+    <Heading title="Staff management">Create accounts, assign roles and reset staff passwords.</Heading>
     <details className="card"><summary className="font-bold">Create staff account</summary><StaffForm action={saveStaff.bind(null, null)} className="stack mt-4" submit="Create staff account">
       <div className="grid-2"><Field title="Staff name" name="name" required maxLength={120} /><Field title="Work email" name="email" type="email" required maxLength={254} />
-        <Field title="Unique initial password" name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} />
+        <PasswordField title="Unique initial password" name="password" autoComplete="new-password" required minLength={12} maxLength={128} />
         <Select title="Role" name="role" value="booking_staff" options={roleOptions} /></div>
       <Toggle name="active" on>Allow staff access</Toggle>
     </StaffForm></details>
@@ -130,8 +130,8 @@ export async function StaffAdmin() {
           : <StaffForm action={updateStaffSignIn.bind(null, staff.user_id, 'password')} className="form-group stack" submit="Reset password">
           <p className="tiny muted">Set a new password for this account. Use at least 12 characters.</p>
           <div className="grid-2">
-            <Field title="New password" name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} />
-            <Field title="Confirm new password" name="confirmation" type="password" autoComplete="new-password" required minLength={12} maxLength={128} />
+            <PasswordField title="New password" name="password" autoComplete="new-password" required minLength={12} maxLength={128} />
+            <PasswordField title="Confirm new password" name="confirmation" autoComplete="new-password" required minLength={12} maxLength={128} />
           </div>
         </StaffForm>}
       </div>

@@ -97,7 +97,6 @@ export const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[
 export const first = (value: string | string[] | undefined) => typeof value === 'string' ? value : '';
 export const imageFallback = '/evening-at-brindavan.webp';
 export const restaurantLogo = '/brindavan.png';
-export const themeStorageKey = 'brindavan-theme';
 
 export function httpsUrl(value: string | null | undefined) {
   if (!value) return undefined;
