@@ -147,13 +147,22 @@ export function CategoryEditor({ category: c, action }: { category?: Category; a
     <Area title="Description" name="description" defaultValue={c?.description} maxLength={4000} />
     <Area title="Ticket inclusions (one per line)" name="inclusions" defaultValue={c?.inclusions.join('\n')} maxLength={5000} />
     <div className="grid-2">
-      <Field title="Regular price (₹)" name="price_paise" inputMode="decimal" required defaultValue={c ? c.price_paise / 100 : ''} />
-      <Field title="Offer price (₹, optional)" name="offer_paise" inputMode="decimal" defaultValue={c?.offer_paise ? c.offer_paise / 100 : ''} />
+      <Field title="Regular price (₹)" name="price_paise" type="number" inputMode="decimal" min={0.01} max={1000000} step={0.01}
+        required defaultValue={c ? c.price_paise / 100 : ''} />
+      <Field title="Offer price (₹, optional)" name="offer_paise" type="number" inputMode="decimal" min={0.01} step={0.01}
+        hint="Leave blank to use the regular price." defaultValue={c?.offer_paise ? c.offer_paise / 100 : ''} />
       <Field title="Offer starts (IST)" name="offer_starts_at" type="datetime-local" defaultValue={localDateTime(c?.offer_starts_at)} />
       <Field title="Offer ends (IST)" name="offer_ends_at" type="datetime-local" defaultValue={localDateTime(c?.offer_ends_at)} />
-      <Field title="Guests per ticket" name="guests_per_ticket" type="number" required min={1} max={100} defaultValue={c?.guests_per_ticket ?? 1} />
-      <Field title="Adult entitlement" name="adults_per_ticket" type="number" required min={0} max={100} defaultValue={c?.adults_per_ticket ?? 0} />
-      <Field title="Child entitlement" name="children_per_ticket" type="number" required min={0} max={100} defaultValue={c?.children_per_ticket ?? 0} />
+    </div>
+    <fieldset className="form-group stack"><legend>Guest allowance</legend>
+      <div className="grid-3">
+        <Field title="Guests per ticket" name="guests_per_ticket" type="number" required min={1} max={100} defaultValue={c?.guests_per_ticket ?? 1} />
+        <Field title="Adult minimum (optional)" name="adults_per_ticket" type="number" min={0} max={100} defaultValue={c?.adults_per_ticket || ''} />
+        <Field title="Child minimum (optional)" name="children_per_ticket" type="number" min={0} max={100} defaultValue={c?.children_per_ticket || ''} />
+      </div>
+      <p className="tiny muted">The adult and child minimums together must fit within Guests per ticket. Leave both blank for a flexible pass.</p>
+    </fieldset>
+    <div className="grid-2">
       <Field title="Category inventory (optional)" name="inventory_limit" type="number" min={1} max={100000} defaultValue={c?.inventory_limit ?? ''} />
       <Field title="Maximum passes per booking" name="max_per_booking" type="number" required min={1} max={100} defaultValue={c?.max_per_booking ?? 10} />
       <Field title="Display order" name="display_order" type="number" required defaultValue={c?.display_order ?? 0} />

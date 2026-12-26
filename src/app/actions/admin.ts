@@ -10,7 +10,7 @@ import { eventStates, isUuid, roles, type Result } from '@/lib/domain';
 import { actionError } from '@/lib/errors';
 import { serviceClient } from '@/lib/supabase';
 import { deleteUpload, formFile, MAX_IMAGE, uploadImage } from '@/lib/uploads';
-import { checked, dateInput, eventSaveIssue, eventSlugFromName, formInteger, formText, formUrl, limited, paise } from '@/lib/validation';
+import { categoryBookingDetails, checked, dateInput, eventSaveIssue, eventSlugFromName, formInteger, formText, formUrl, limited, paise } from '@/lib/validation';
 
 const slugInput = z.string().max(100).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 const prefixInput = z.string().regex(/^BR-[A-Z0-9]{2,16}$/);
@@ -161,15 +161,10 @@ export async function saveCategory(eventId: string, id: string | null, _previous
   const uploads: Upload[] = [];
   let saved: string;
   try {
-    const offer = formText(form, 'offer_paise');
     const patch = {
       name: limited(formText(form, 'name'), 120, 1), description: txt(form, 'description', 4000),
       inclusions: limited(formText(form, 'inclusions'), 5000).split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
-      price_paise: paise(formText(form, 'price_paise')), offer_paise: offer ? paise(offer) : null,
-      offer_starts_at: dateInput(formText(form, 'offer_starts_at')), offer_ends_at: dateInput(formText(form, 'offer_ends_at')),
-      guests_per_ticket: formInteger(form, 'guests_per_ticket', 1, 100, false),
-      adults_per_ticket: formInteger(form, 'adults_per_ticket', 0, 100, false),
-      children_per_ticket: formInteger(form, 'children_per_ticket', 0, 100, false),
+      ...categoryBookingDetails(form),
       inventory_limit: formInteger(form, 'inventory_limit', 1, 100000, true),
       max_per_booking: formInteger(form, 'max_per_booking', 1, 100, false),
       display_order: formInteger(form, 'display_order', -10000, 10000, false), active: checked(form, 'active'),

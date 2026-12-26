@@ -5,6 +5,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { PGlite, type Transaction } from '@electric-sql/pglite';
 import { unzipSync, strFromU8 } from 'fflate';
 import { csv, excel, reports, type ReportRow } from '../src/lib/reports';
+import { categoryBookingDetails } from '../src/lib/validation';
 
 const db = new PGlite();
 const staff = {
@@ -149,6 +150,41 @@ test('draft remains private and guest and staff permissions protect data and fun
   await assert.rejects(asRole('authenticated', staff.gate, () => scalar("select public.save_settings('payment','{}') value")), /FORBIDDEN/);
   assert.equal(await asRole('authenticated', staff.outsider, () => scalar("select public.has_permission('event_write') value")), false);
   assert.equal(await scalar("select public value from storage.buckets where id='payment-screenshots'"), false);
+});
+
+test('category saves accept flexible guest counts and explain pricing, date and allowance conflicts', async () => {
+  const event = await fixture(8);
+  const form = new FormData();
+  form.set('price_paise', '0');
+  form.set('guests_per_ticket', '2');
+  assert.throws(() => categoryBookingDetails(form), /Enter a regular price between/);
+
+  form.set('price_paise', '999.50');
+  form.set('offer_paise', '999.50');
+  assert.throws(() => categoryBookingDetails(form), /below the regular price/);
+
+  form.set('offer_paise', '899.50');
+  form.set('offer_starts_at', '2026-12-30T18:00');
+  form.set('offer_ends_at', '2026-12-30T17:00');
+  assert.throws(() => categoryBookingDetails(form), /Offer ends to a time after Offer starts/);
+
+  form.set('offer_ends_at', '2026-12-30T19:00');
+  form.set('adults_per_ticket', '2');
+  form.set('children_per_ticket', '1');
+  assert.throws(() => categoryBookingDetails(form), /total fits within Guests per ticket/);
+
+  form.set('adults_per_ticket', '');
+  form.set('children_per_ticket', '');
+  const details = categoryBookingDetails(form);
+  assert.deepEqual([details.guests_per_ticket, details.adults_per_ticket, details.children_per_ticket], [2, 0, 0]);
+  const save = (category: string | null) => asRole('authenticated', staff.manager, () => scalar<string>(
+    'select public.save_category($1,$2,$3) value', [event.id, category, JSON.stringify({ name: 'Flexible pass', ...categoryBookingDetails(form) })],
+  ));
+  const category = await save(null);
+  form.set('adults_per_ticket', '1');
+  assert.equal(await save(category), category);
+  assert.deepEqual(await scalar('select array[price_paise,offer_paise,guests_per_ticket,adults_per_ticket,children_per_ticket] value from public.ticket_categories where id=$1',
+    [category]), [99950, 89950, 2, 1, 0]);
 });
 
 test('removing a pass deletes unused categories and keeps existing reservations payable', async () => {

@@ -65,8 +65,8 @@ export const checkoutSchema = z.object({
   received_paise: z.number().int().min(0).max(300000000000).optional(),
 });
 
-export function paise(value: string) {
-  if (!/^\d{1,10}(\.\d{1,2})?$/.test(value.trim())) throw new Error('Enter an amount in rupees with up to two decimal places.');
+export function paise(value: string, amountLabel = 'an amount') {
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(value.trim())) throw new Error('Enter ' + amountLabel + ' in rupees with up to two decimal places.');
   const [whole, fraction = ''] = value.trim().split('.');
   return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
@@ -82,6 +82,8 @@ export function limited(value: string, max: number, min = 0) {
   return value;
 }
 
+export function formInteger(form: FormData, name: string, min: number, max: number, optional: false): number;
+export function formInteger(form: FormData, name: string, min: number, max: number, optional: boolean): number | null;
 export function formInteger(form: FormData, name: string, min: number, max: number, optional: boolean): number | null {
   const entry = formText(form, name);
   if (!entry && optional) return null;
@@ -94,6 +96,32 @@ export function dateInput(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new Error('Enter a valid date and time in IST.');
   if (!Number.isFinite(Date.parse(value + '+05:30'))) throw new Error('Enter a valid date and time in IST.');
   return value + ':00+05:30';
+}
+
+export function categoryBookingDetails(form: FormData) {
+  const price = paise(formText(form, 'price_paise'), 'the regular price');
+  if (price < 1 || price > 100_000_000) throw new Error('Enter a regular price between ₹0.01 and ₹10,00,000.');
+
+  const offer = formText(form, 'offer_paise');
+  const offerPrice = offer ? paise(offer, 'the offer price') : null;
+  if (offerPrice !== null && (offerPrice < 1 || offerPrice >= price)) {
+    throw new Error('Enter an offer price above ₹0 and below the regular price, or leave it blank.');
+  }
+  const offerStart = dateInput(formText(form, 'offer_starts_at'));
+  const offerEnd = dateInput(formText(form, 'offer_ends_at'));
+  if (offerStart && offerEnd && Date.parse(offerEnd) <= Date.parse(offerStart)) {
+    throw new Error('Set Offer ends to a time after Offer starts.');
+  }
+
+  const guests = formInteger(form, 'guests_per_ticket', 1, 100, false);
+  const adults = formInteger(form, 'adults_per_ticket', 0, 100, true) ?? 0;
+  const children = formInteger(form, 'children_per_ticket', 0, 100, true) ?? 0;
+  if (adults + children > guests) throw new Error('Set the adult and child minimums so their total fits within Guests per ticket.');
+
+  return {
+    price_paise: price, offer_paise: offerPrice, offer_starts_at: offerStart, offer_ends_at: offerEnd,
+    guests_per_ticket: guests, adults_per_ticket: adults, children_per_ticket: children,
+  };
 }
 
 export function formUrl(value: string) {

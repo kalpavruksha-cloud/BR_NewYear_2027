@@ -10,7 +10,7 @@ import { dateTime, first, guestLink, guestListStatus, isUuid, label, money, rese
 import { queryFilters } from '@/lib/validation';
 import { BookingForm, EventPicker } from '@/components/booking-form';
 import { StaffForm } from '@/components/staff-forms';
-import { Area, Field, Status } from '@/components/ui';
+import { Area, Field, Select, Status } from '@/components/ui';
 import { Empty, Filters, Heading, Saved, errorIf, holdExpired, searchUrl } from './common';
 import { RecordHoldCollection, StaffBookingForm } from './staff-reservation-form';
 import { ShareWithGuest } from './share-with-guest';
@@ -263,18 +263,28 @@ export async function BookingDetail({ id }: { id: string }) {
 export async function TicketsAdmin({ search }: { search: Search }) {
   const { db } = await requireStaff('tickets_read');
   const q = first(search.q).toUpperCase().trim().replace(/[^A-Z0-9-]/g, '').slice(0, 45);
+  const event = first(search.event);
+  const eventId = isUuid(event) ? event : '';
   const page = Math.max(1, Number.parseInt(first(search.page), 10) || 1);
-  let query = db.from('tickets').select('id,booking_id,serial,permitted_guests,admitted_guests,voided_at,booking:bookings(name,reference,event_id,event:events(name))', { count: 'exact' })
+  let query = db.from('tickets').select('id,booking_id,serial,permitted_guests,admitted_guests,voided_at,booking:bookings!inner(name,event:events(name))', { count: 'exact' })
     .order('created_at', { ascending: false }).order('id').range((page - 1) * 25, page * 25 - 1);
   if (q) query = query.like('serial', '%' + q + '%');
-  const result = await query;
+  if (eventId) query = query.eq('booking.event_id', eventId);
+  const [result, events] = await Promise.all([
+    query,
+    db.from('events').select('id,name').order('starts_at', { ascending: false, nullsFirst: false }).order('name'),
+  ]);
   errorIf(result.error);
+  errorIf(events.error);
   const tickets = (result.data ?? []) as unknown as { id: string; booking_id: string; serial: string; permitted_guests: number; admitted_guests: number;
     voided_at: string | null; booking: { name: string; event: { name: string } } }[];
   return <>
     <Heading title="Ticket management">Find an issued ticket and open its booking for print and sharing options.</Heading>
-    <form method="get" className="card filters"><Field title="Ticket serial or booking reference" name="q" type="search" defaultValue={q} />
-      <button className="button secondary">Search</button></form>
+    <form method="get" className="card filters">
+      <Field title="Ticket serial or booking reference" name="q" type="search" defaultValue={q} />
+      <Select title="Event" name="event" value={eventId} options={[['', 'All events'], ...(events.data ?? []).map((row) => [row.id, row.name] as const)]} />
+      <button className="button secondary">Search</button>
+    </form>
     {tickets.length ? <div className="card table-scroll"><table><thead><tr><th>Ticket</th><th>Customer</th><th>Event</th><th>Attendance</th><th>Status</th></tr></thead><tbody>
       {tickets.map((t) => <tr key={t.id}><td><Link href={'/admin/bookings/' + t.booking_id} className="text-link">{t.serial}</Link></td>
         <td>{t.booking?.name}</td><td>{t.booking?.event?.name}</td><td>{t.admitted_guests} / {t.permitted_guests}</td>
