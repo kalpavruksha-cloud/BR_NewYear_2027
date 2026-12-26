@@ -164,9 +164,9 @@ export const eventOptions = (events: { id: string; name: string }[]): (readonly 
   ['', 'Choose an event'], ...events.map((event) => [event.id, event.name] as const),
 ];
 
-export function EventPicker({ events, current, title = 'Event' }: {
-  events: { id: string; name: string }[]; current?: string; title?: string;
+export function EventPicker({ events, current, title = 'Event', required }: {
+  events: { id: string; name: string }[]; current?: string; title?: string; required?: boolean;
 }) {
-  return <form method="get" className="filters"><Select title={title} name="event" value={current} options={eventOptions(events)} />
+  return <form method="get" className="filters"><Select title={title} name="event" value={current} required={required} options={eventOptions(events)} />
     <button className="button secondary" type="submit">Show event</button></form>;
 }

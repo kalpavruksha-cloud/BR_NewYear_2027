@@ -85,31 +85,30 @@ export async function BookingRegister({ search }: { search: Search }) {
 export async function NewDeskBooking({ search, complimentary = false }: { search: Search; complimentary?: boolean }) {
   const { db, profile, managementSchema } = await requireStaff(complimentary ? 'finance_manage' : 'desk_book');
   const agent = profile.role === 'booking_staff';
-  const event = first(search.event);
+  const requestedEvent = first(search.event);
+  const eventId = isUuid(requestedEvent) ? requestedEvent : null;
   let events: Pick<EventSummary, 'id' | 'name'>[];
-  let selectedId: string | undefined;
-  let view: EventView | null;
-  if (managementSchema) {
-    const result = await db.rpc('staff_booking_page', { event_key: isUuid(event) ? event : null, complimentary });
+  let view: EventView | null = null;
+  if (managementSchema && (eventId || complimentary)) {
+    const result = await db.rpc('staff_booking_page', { event_key: eventId, complimentary });
     errorIf(result.error);
     const page = result.data as {
       events: Pick<EventSummary, 'id' | 'name'>[]; selected_id: string | null; view: EventView | null;
     };
     events = page.events;
-    selectedId = page.selected_id ?? undefined;
-    view = page.view;
+    // The booking page RPC falls back to another event when the requested one is unavailable.
+    if (complimentary || page.selected_id === eventId) view = page.view;
   } else {
-    const [options, requested] = await Promise.all([
-      db.from('events').select('id,name').in('status', ['published', 'booking_open', 'booking_closed'])
-        .is('archived_at', null).gt('ends_at', new Date().toISOString()).order('starts_at'),
-      isUuid(event) ? db.rpc('staff_event', { event_key: event }) : null,
-    ]);
+    const options = await db.from('events').select('id,name').in('status', ['published', 'booking_open', 'booking_closed'])
+      .is('archived_at', null).gt('ends_at', new Date().toISOString()).order('starts_at').order('id');
     errorIf(options.error);
     events = options.data ?? [];
-    selectedId = (events.find(({ id }) => id === event) ?? events[0])?.id;
-    const selected = selectedId === event ? requested : selectedId ? await db.rpc('staff_event', { event_key: selectedId }) : null;
-    errorIf(selected?.error);
-    view = selected?.data ?? null;
+    const selected = events.find(({ id }) => id === eventId) ?? (complimentary ? events[0] : undefined);
+    if (selected) {
+      const result = await db.rpc('staff_event', { event_key: selected.id });
+      errorIf(result.error);
+      view = result.data;
+    }
   }
   return <>
     <Heading title={complimentary ? 'Complimentary passes' : 'New booking'}
@@ -119,11 +118,14 @@ export async function NewDeskBooking({ search, complimentary = false }: { search
       </div>}>
       {complimentary ? 'Issue an authorised complimentary ticket using the event’s shared capacity.' : view?.event.name}
     </Heading>
-    {events.length > 1 && <EventPicker events={events} current={selectedId} />}
+    {!complimentary && requestedEvent && !view && events.length > 0 &&
+      <p className="notice error" role="alert">That event is unavailable for new bookings. Choose an event below.</p>}
+    {complimentary ? events.length > 1 && <EventPicker events={events} current={view?.event.id} /> : events.length > 0 &&
+      <div className="card"><EventPicker key={view?.event.id ?? 'choose-event'} events={events} current={view?.event.id} required /></div>}
     {view ? complimentary ? <BookingForm key={view.event.id} view={view} mode="complimentary" request={randomUUID()}
       action={createCounter.bind(null, view.event.id, true)} images={Object.fromEntries(view.categories.map((c) => [c.id, artwork(c.image_path) ?? '']))} />
       : <StaffBookingForm key={view.event.id} view={view} request={randomUUID()} administrator={profile.role === 'super_admin'} />
-      : <Empty>{agent ? 'No events are available for bookings. Check with your administrator.'
+      : (!events.length || complimentary) && <Empty>{agent ? 'No events are available for bookings. Check with your administrator.'
         : 'Publish an event and add its passes to take bookings.'}</Empty>}
     {complimentary && <Link className="text-link tiny w-fit" href="/admin/bookings?source=complimentary">View complimentary booking history →</Link>}
   </>;

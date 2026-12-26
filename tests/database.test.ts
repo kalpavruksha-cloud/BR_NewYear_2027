@@ -246,6 +246,10 @@ test('staff context and booking options preserve permission boundaries and staff
   assert.equal(email, 'desk@example.test');
   await assert.rejects(asRole('authenticated', staff.desk, () => scalar('select count(*) value from public.staff_accounts()')), /FORBIDDEN/);
   await assert.rejects(asRole('anon', null, () => scalar('select public.staff_access() value')), /permission denied/);
+  const eventOptions = await asRole('authenticated', staff.desk, () => scalar<string[]>(
+    "select array(select id from public.events where status in ('published','booking_open','booking_closed') and archived_at is null and ends_at>now()) value",
+  ));
+  assert.ok(eventOptions.includes(event.id));
   const deskPage = await asRole('authenticated', staff.desk, () => scalar<{ selected_id: string; view: { available_guests: number } }>(
     'select public.staff_booking_page($1,false) value', [event.id],
   ));

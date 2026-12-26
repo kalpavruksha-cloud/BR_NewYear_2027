@@ -9,7 +9,7 @@ export function BookingGuide({ role }: { role: Role }) {
     <section className="card stack max-w-3xl">
       <h2 className="feature-title">Book and share a ticket</h2>
       <ol className="list-decimal space-y-3 pl-5">
-        <li>Open <strong>New booking</strong>. Choose the event if more than one is available.</li>
+        <li>Open <strong>New booking</strong>, choose the event and select <strong>Show event</strong>.</li>
         <li>Enter the guest’s name and mobile number, then use <strong>+</strong> to select tickets. Check the guest count and total.</li>
         <li>After receiving payment, choose the payment method, tick the amount received and select <strong>Issue ticket</strong>. For UPI, enter the transaction reference.</li>
         <li>Select <strong>Send ticket and PDF link</strong>. WhatsApp opens to the booking mobile with the ticket page and PDF download. Tap <strong>Send</strong>.</li>
@@ -19,7 +19,7 @@ export function BookingGuide({ role }: { role: Role }) {
     <section className="card stack max-w-3xl">
       <h2 className="feature-title">Send a payment link</h2>
       <ol className="list-decimal space-y-3 pl-5">
-        <li>In <strong>New booking</strong>, enter the guest’s mobile and select tickets. Choose <strong>Send payment link</strong>, then <strong>Create payment link</strong>.</li>
+        <li>In <strong>New booking</strong>, choose the event and select <strong>Show event</strong>. Enter the guest’s mobile and select tickets, then choose <strong>Send payment link</strong> and select <strong>Create payment link</strong>.</li>
         <li>Select <strong>Send payment link on WhatsApp</strong> and tap <strong>Send</strong> in WhatsApp. The message shows the amount and hold deadline.</li>
         <li>The guest opens the private link, accepts the terms, pays the restaurant by UPI and submits their transaction reference and screenshot.</li>
         <li>After the administrator approves the payment, the booking opens with <strong>Send ticket and PDF link</strong>.</li>
