@@ -107,7 +107,7 @@ export async function StaffAdmin() {
   }
   const roleOptions = roles.map((role) => [role, roleName[role]] as const);
   return <>
-    <Heading title="Staff management">Create accounts, assign roles and reset staff passwords.</Heading>
+    <Heading title="Staff management">Saved passwords are protected. To replace a forgotten password, open the staff account and select <strong>Reset password</strong>.</Heading>
     <details className="card"><summary className="font-bold">Create staff account</summary><StaffForm action={saveStaff.bind(null, null)} className="stack mt-4" submit="Create staff account">
       <div className="grid-2"><Field title="Staff name" name="name" required maxLength={120} /><Field title="Work email" name="email" type="email" required maxLength={254} />
         <PasswordField title="Unique initial password" name="password" autoComplete="new-password" required minLength={12} maxLength={128} />

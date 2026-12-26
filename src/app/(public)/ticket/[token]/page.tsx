@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { Download, Printer, Ticket as TicketIcon } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { entryQrText } from '@/lib/entry';
-import { dateTime, guestLink, ticketDownloadPath } from '@/lib/domain';
+import { dateTime, guestLink, ticketDownloadPath, ticketHeadline } from '@/lib/domain';
 import { getTicket } from '@/lib/public-data';
 import { contactHref, cover } from '@/components/public';
 import { Status } from '@/components/ui';
@@ -27,7 +27,7 @@ export default async function TicketPage({ params }: PageProps<'/ticket/[token]'
     <div className="ticket-shell w-full">
       <header className="ticket-banner stack" style={{ backgroundImage: 'url(' + cover(event.banner_path) + ')' }}>
         <RestaurantLogo className="event-mark" src={logo} alt={organisation.name} />
-        <h1 className="page-title">{event.name}</h1>
+        <h1 className="page-title">{ticketHeadline(event)}</h1>
         <p className="inline"><TicketIcon size={17} /> {ticket.serial}</p>
       </header>
       <div className="ticket-body">

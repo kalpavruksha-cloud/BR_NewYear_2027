@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { unzipSync, strFromU8 } from 'fflate';
 import { RGBLuminanceSource, HybridBinarizer, BinaryBitmap, QRCodeReader } from '@zxing/library';
 import { csv, excel } from '../src/lib/reports';
-import { blankOrganisation, bookingWhatsAppHref, guestLink, reservationLink, statusLink, ticketDownloadPath, ticketWhatsAppMessage, type Ticket } from '../src/lib/domain';
+import { blankOrganisation, bookingWhatsAppHref, guestLink, reservationLink, statusLink, ticketDownloadPath, ticketHeadline, ticketWhatsAppMessage, type Ticket } from '../src/lib/domain';
 import { entryCode, entryQrText } from '../src/lib/entry';
 import { checkoutSchema, eventSaveIssue, eventSlugFromName, normaliseMobile, paise, queryFilters } from '../src/lib/validation';
 import { renderTicket } from '../src/lib/ticket-render';
@@ -88,7 +88,7 @@ const ticket: Ticket = {
   guest_count:2, entry_token:'8e'.repeat(32), created_at:'2026-12-10T13:00:00Z', terms:'Development terms. Present this pass at entry.',
   organisation: blankOrganisation,
   event: {
-    id:'event', name:'Development Celebration', status:'published', slug:'development', description:null, banner_path:null, gallery_paths:[], logo_path:null,
+    id:'event', name:'The Last Affair 2027 | Brindavan Resto', status:'published', slug:'the-last-affair-2027', description:null, banner_path:null, gallery_paths:[], logo_path:null,
     starts_at:'2026-12-31T13:30:00Z', ends_at:'2026-12-31T20:30:00Z', entry_opens_at:'2026-12-31T12:30:00Z',
     venue:'Development Venue', address:'Development address', maps_url:null, contact_phone:null, capacity:10, reference_prefix:'BR-NY27',
     booking_opens_at:null,booking_closes_at:null,terms:null,cancellation_policy:null,refund_policy:null,children_policy:null,parking_info:null,
@@ -99,6 +99,8 @@ const ticket: Ticket = {
 };
 
 test('digital PNG and PDF render, physical PDF is landscape and the rendered QR contains only the entry token', { timeout: 90000 }, async () => {
+  assert.equal(ticketHeadline(ticket.event), 'The Last Affair 2027-the new year’s eve celebration | Brindavan Resto');
+  assert.equal(ticketHeadline({ slug: 'development', name: 'Development Celebration' }), 'Development Celebration');
   const banner = await readFile('public/evening-at-brindavan.webp');
   const logo = await readFile('public/brindavan.png');
   const png = await renderTicket(ticket,'png',{banner, logo});

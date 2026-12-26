@@ -3,7 +3,7 @@ import { ImageResponse } from 'next/og';
 import { PDFDocument } from 'pdf-lib';
 import QRCode from 'qrcode';
 import sharp from 'sharp';
-import { dateTime, type Ticket } from './domain';
+import { dateTime, ticketHeadline, type Ticket } from './domain';
 import { entryQrText } from './entry';
 
 type Format = 'png' | 'pdf' | 'print';
@@ -41,7 +41,7 @@ async function raster(input: Uint8Array | undefined, width: number, height: numb
 
 async function renderCover(ticket: Ticket, physical: boolean, art: TicketArtwork) {
   const width = physical ? 1440 : 840;
-  const eventLines = wrapped(ticket.event.name, physical ? 40 : 28);
+  const eventLines = wrapped(ticketHeadline(ticket.event), physical ? 40 : 28);
   const titleSize = eventLines.length > 3 ? 33 : 44;
   const bannerHeight = Math.max(physical ? 224 : 276, 166 + Math.ceil(eventLines.length * titleSize * 1.18));
   const qr = await QRCode.toDataURL(entryQrText(ticket.entry_token), { width: 320, margin: 4, errorCorrectionLevel: 'M' });

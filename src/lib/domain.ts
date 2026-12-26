@@ -85,6 +85,9 @@ export const statusLink = (reference: string, token: string) => '/booking-status
 export const guestLink = (path: string) => new URL(path, 'https://brindavanresto.kalpavrukshawealth.com').href;
 export const bookingWhatsAppHref = (bookingMobile: string, text: string) =>
   'https://wa.me/91' + bookingMobile + '?' + new URLSearchParams({ text });
+export const ticketHeadline = (event: Pick<Event, 'slug' | 'name'>) => event.slug === 'the-last-affair-2027'
+  ? 'The Last Affair 2027-the new year’s eve celebration | Brindavan Resto'
+  : event.name;
 export const ticketDownloadPath = (token: string, format: 'pdf' | 'png' | 'print' = 'pdf') =>
   '/api/tickets/' + encodeURIComponent(token) + '/download?format=' + format;
 export function ticketWhatsAppMessage(message: string, path: string, pdfPath: string) {
