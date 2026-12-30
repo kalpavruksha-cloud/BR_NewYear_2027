@@ -8,23 +8,23 @@ import {
   Menu, Plus, ScanLine, Settings, Smartphone, Tags, Ticket, UserRound, UsersRound, Wallet,
 } from 'lucide-react';
 import { signOut } from '@/app/actions/auth';
-import type { Role, Staff } from '@/lib/domain';
+import { bookingRoles, isAdmin, type Role, type Staff } from '@/lib/domain';
 import { RestaurantLogo } from './restaurant-logo';
 
-const items: { href: string; name: string; icon: typeof Ticket; roles: Role[] }[] = [
-  { href: '/admin/bookings', name: 'Guest list', icon: ClipboardList, roles: ['event_manager'] },
-  { href: '/admin/bookings/new', name: 'New booking', icon: Plus, roles: ['booking_staff'] },
-  { href: '/admin/guide', name: 'Booking guide', icon: BookOpen, roles: ['booking_staff'] },
-  { href: '/admin/dashboard', name: 'Dashboard', icon: LayoutDashboard, roles: ['event_manager'] },
-  { href: '/admin/events', name: 'Events', icon: CalendarDays, roles: ['event_manager'] },
-  { href: '/admin/payments', name: 'Payment verification', icon: Wallet, roles: ['payment_verifier'] },
-  { href: '/admin/ticket-categories', name: 'Ticket categories', icon: Tags, roles: ['event_manager'] },
-  { href: '/admin/tickets', name: 'Ticket management', icon: Ticket, roles: ['event_manager'] },
+const items: { href: string; name: string; icon: typeof Ticket; roles: readonly Role[] }[] = [
+  { href: '/admin/bookings', name: 'Guest list', icon: ClipboardList, roles: bookingRoles },
+  { href: '/admin/bookings/new', name: 'New booking', icon: Plus, roles: bookingRoles },
+  { href: '/admin/guide', name: 'Booking guide', icon: BookOpen, roles: bookingRoles },
+  { href: '/admin/dashboard', name: 'Dashboard', icon: LayoutDashboard, roles: [] },
+  { href: '/admin/events', name: 'Events', icon: CalendarDays, roles: [] },
+  { href: '/admin/payments', name: 'Payment verification', icon: Wallet, roles: [...bookingRoles, 'payment_verifier'] },
+  { href: '/admin/ticket-categories', name: 'Ticket categories', icon: Tags, roles: [] },
+  { href: '/admin/tickets', name: 'Ticket management', icon: Ticket, roles: [] },
   { href: '/admin/customers', name: 'Customer records', icon: UsersRound, roles: [] },
   { href: '/admin/complimentary', name: 'Complimentary passes', icon: Gift, roles: [] },
   { href: '/entry', name: 'Entry management', icon: ScanLine, roles: ['entry_staff'] },
   { href: '/admin/staff', name: 'Staff management', icon: UserRound, roles: [] },
-  { href: '/admin/reports', name: 'Reports', icon: BarChart3, roles: ['event_manager'] },
+  { href: '/admin/reports', name: 'Reports', icon: BarChart3, roles: [] },
   { href: '/admin/settings', name: 'Event settings', icon: Settings, roles: [] },
   { href: '/admin/payment-settings', name: 'Payment settings', icon: Wallet, roles: [] },
   { href: '/admin/activity-logs', name: 'Activity logs', icon: Activity, roles: [] },
@@ -43,7 +43,7 @@ export function StaffFrame({ staff, roleLabel, children }: { staff: Staff; roleL
   const [preference, setPreference] = useState<boolean | null>(null);
   const collapsed = preference ?? mobile;
   const path = usePathname();
-  const visibleItems = items.filter((item) => staff.role === 'super_admin' || item.roles.includes(staff.role));
+  const visibleItems = items.filter((item) => isAdmin(staff.role) || item.roles.includes(staff.role));
   const shortcuts = quickLinks.map((href) => visibleItems.find((item) => item.href === href)).filter((item) => item !== undefined).slice(0, 3);
   const selected = items.find(({ href }) => href === path)?.href ??
     items.filter(({ href }) => path.startsWith(href + '/')).sort((a, b) => b.href.length - a.href.length)[0]?.href;
@@ -64,8 +64,7 @@ export function StaffFrame({ staff, roleLabel, children }: { staff: Staff; roleL
     <div className="staff-content">
       <header className="admin-top">
         <span><strong>{staff.display_name}</strong><span className="tiny muted ml-2">{roleLabel}</span></span>
-        <div className="inline tiny">{staff.role !== 'booking_staff' &&
-          <Link className="text-link" href="/admin/account"><UserRound size={14} /> Change password</Link>}
+        <div className="inline tiny"><Link className="text-link" href="/admin/account"><UserRound size={14} /> Change password</Link>
           <Link className="text-link" href="/"><House size={14} /> Public site</Link>
           <Link className="text-link" href="/install"><Smartphone size={14} /> Install app</Link>
           {staff.role === 'entry_staff' && <Link className="text-link" href="/entry"><DoorOpen size={14} /> Entry</Link>}

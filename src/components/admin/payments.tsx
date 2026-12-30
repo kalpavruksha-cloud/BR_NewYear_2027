@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { addPaymentNote, paymentDecision, recordExceptionReceipt } from '@/app/actions/admin';
 import { requireStaff } from '@/lib/auth';
-import { dateTime, first, isUuid, label, money, type Search } from '@/lib/domain';
+import { canOperateBookings, dateTime, first, isAdmin, isUuid, label, money, type Search } from '@/lib/domain';
 import { StaffForm } from '@/components/staff-forms';
 import { Area, Field, Select, Status, Toggle } from '@/components/ui';
 import { Empty, Heading, errorIf, holdExpired, searchUrl } from './common';
@@ -38,7 +38,7 @@ export async function PaymentQueue({ search }: { search: Search }) {
       const exception = row.late || b.needs_exception || holdExpired(b.reservation?.expires_at);
       const image = '/api/staff/screenshots/' + row.id;
       return <article className="card stack" key={row.id}>
-        <div className="split"><div><h2 className="feature-title">{profile.role === 'super_admin' ? <Link href={'/admin/bookings/' + b.id}>{b.reference}</Link> : b.reference}</h2>
+        <div className="split"><div><h2 className="feature-title">{canOperateBookings(profile.role) ? <Link href={'/admin/bookings/' + b.id}>{b.reference}</Link> : b.reference}</h2>
           <p className="tiny muted">{b.event?.name} · {dateTime(row.submitted_at)} · {label(b.source)}</p></div>
           <div className="inline"><Status value={row.decision === 'pending' ? b.payment_status : row.decision} />
             {row.duplicate_reference && <span className="tag bad">Reference also submitted elsewhere</span>}
@@ -64,7 +64,7 @@ export async function PaymentQueue({ search }: { search: Search }) {
             </StaffForm>}
           </div>
         </details>
-        {row.decision === 'pending' && profile.role === 'super_admin' && <details className="form-group">
+        {row.decision === 'pending' && isAdmin(profile.role) && <details className="form-group">
           <summary className="font-bold">Record an exception payment for manual refund</summary>
           <StaffForm className="stack mt-4" action={recordExceptionReceipt.bind(null, row.id)} submit="Record receipt and cancel booking">
             <p className="notice">Use this when a verified receipt cannot be allocated because the hold expired, the event closed or the amount differs. This closes the booking and records the collection for refund reconciliation.</p>

@@ -1,9 +1,9 @@
 import Link from 'next/link';
-import type { Role } from '@/lib/domain';
+import { canOperateBookings, isAdmin, type Role } from '@/lib/domain';
 import { Heading } from './common';
 
 export function BookingGuide({ role }: { role: Role }) {
-  const canBook = role === 'booking_staff' || role === 'super_admin';
+  const canBook = canOperateBookings(role);
   return <>
     <Heading title="Booking guide" action={canBook && <Link href="/admin/bookings/new" className="button">New booking</Link>} />
     <section className="card stack max-w-3xl">
@@ -22,10 +22,10 @@ export function BookingGuide({ role }: { role: Role }) {
         <li>In <strong>New booking</strong>, choose the event and select <strong>Show event</strong>. Enter the guest’s mobile and select tickets, then choose <strong>Send payment link</strong> and select <strong>Create payment link</strong>.</li>
         <li>Select <strong>Send payment link on WhatsApp</strong> and tap <strong>Send</strong> in WhatsApp. The message shows the amount and hold deadline.</li>
         <li>The guest opens the private link, accepts the terms, pays the restaurant by UPI and submits their transaction reference and screenshot.</li>
-        <li>After the administrator approves the payment, the booking opens with <strong>Send ticket and PDF link</strong>.</li>
+        <li>After staff verify the payment, the booking opens with <strong>Send ticket and PDF link</strong>.</li>
       </ol>
     </section>
-    {role === 'super_admin' && <section className="card stack max-w-3xl">
+    {isAdmin(role) && <section className="card stack max-w-3xl">
       <h2 className="feature-title">Manage bookings</h2>
       <ul className="list-disc space-y-3 pl-5">
         <li>Save the restaurant’s UPI ID or official QR in <Link href="/admin/payment-settings" className="text-link">Payment settings</Link> to activate staff links. Updates apply to new links.</li>

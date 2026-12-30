@@ -1,6 +1,6 @@
 import { Download } from 'lucide-react';
 import { requireStaff } from '@/lib/auth';
-import { first, label, money, type Search } from '@/lib/domain';
+import { first, isAdmin, label, money, type Search } from '@/lib/domain';
 import { queryFilters } from '@/lib/validation';
 import { reports } from '@/lib/reports';
 import { Empty, Filters, Heading, errorIf } from './common';
@@ -49,7 +49,7 @@ export async function ReportAdmin({ search }: { search: Search }) {
   const { db, profile } = await requireStaff('reports_ops');
   const events = await db.from('events').select('id,name').order('starts_at', { ascending: false });
   errorIf(events.error);
-  const shown = Object.entries(reports).filter(([, [, restricted]]) => !restricted || profile.role === 'super_admin');
+  const shown = Object.entries(reports).filter(([, [, restricted]]) => !restricted || isAdmin(profile.role));
   const filters = new URLSearchParams();
   for (const field of ['event','from','to']) {
     const value = first(search[field]);

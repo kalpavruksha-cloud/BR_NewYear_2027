@@ -3,7 +3,7 @@ import { ArrowUpRight, QrCode, Wallet } from 'lucide-react';
 import { deleteCustomerRecord, saveSettings, saveStaff, updateStaffSignIn } from '@/app/actions/admin';
 import { requireStaff, roleName } from '@/lib/auth';
 import { serviceClient } from '@/lib/supabase';
-import { dateTime, first, label, roles, type Organisation, type PaymentSettings, type Search, type Staff } from '@/lib/domain';
+import { dateTime, first, isAdmin, label, roles, type Organisation, type PaymentSettings, type Search, type Staff } from '@/lib/domain';
 import { StaffForm, PasswordEditor } from '@/components/staff-forms';
 import { RestaurantLogo } from '@/components/restaurant-logo';
 import { Area, Field, PasswordField, Select, Status, Submit, Toggle } from '@/components/ui';
@@ -146,7 +146,7 @@ export async function AccountAdmin() {
 
 export async function CustomersAdmin({ search }: { search: Search }) {
   const { db, profile } = await requireStaff('reports_private');
-  const canRemove = profile.role === 'super_admin';
+  const canRemove = isAdmin(profile.role);
   const input = first(search.q).trim().slice(0, 100);
   const q = input.replace(/[,()"*%_\\]/g, '');
   const page = Math.min(10000, Math.max(1, Number.parseInt(first(search.page), 10) || 1));

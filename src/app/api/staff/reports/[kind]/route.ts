@@ -1,4 +1,5 @@
 import { getStaff } from '@/lib/auth';
+import { isAdmin } from '@/lib/domain';
 import { sessionClient } from '@/lib/supabase';
 import { csv, excel, reports, type ReportId, type ReportRow } from '@/lib/reports';
 import { queryFilters } from '@/lib/validation';
@@ -11,7 +12,7 @@ export async function GET(request: Request, { params }: RouteContext<'/api/staff
   const kind = (await params).kind as ReportId;
   if (!Object.hasOwn(reports, kind)) return new Response('Unknown report.', { status: 404 });
   const [, restricted, columns] = reports[kind];
-  if (staff.role !== 'super_admin' && (restricted || staff.role !== 'event_manager')) return new Response('This report requires additional permissions.', { status: 403 });
+  if (!isAdmin(staff.role)) return new Response('This report requires additional permissions.', { status: 403 });
   const args = Object.fromEntries(new URL(request.url).searchParams);
   const workbook = args.format === 'xlsx';
   const filters = queryFilters(args);

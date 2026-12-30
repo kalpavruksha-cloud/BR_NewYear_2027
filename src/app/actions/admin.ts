@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireStaff } from '@/lib/auth';
-import { eventStates, isUuid, roles, type Result } from '@/lib/domain';
+import { canOperateBookings, eventStates, isAdmin, isUuid, roles, type Result } from '@/lib/domain';
 import { actionError } from '@/lib/errors';
 import { serviceClient } from '@/lib/supabase';
 import { deleteUpload, formFile, MAX_IMAGE, uploadImage } from '@/lib/uploads';
@@ -199,7 +199,7 @@ export async function removeTicketCategory(eventId: string, categoryId: string, 
 
 export async function deleteCustomerRecord(id: string, search: string, _previous: Result, form: FormData): Promise<Result> {
   const { db, profile, managementSchema } = await requireStaff('reports_private');
-  if (profile.role !== 'super_admin') return { error: actionError(new Error('FORBIDDEN')) };
+  if (!isAdmin(profile.role)) return { error: actionError(new Error('FORBIDDEN')) };
   if (!isUuid(id)) return { error: actionError(new Error('INVALID_REQUEST')) };
   if (!checked(form, 'confirmed')) return { error: 'Confirm that you want to delete this customer record.' };
   if (managementSchema) {
@@ -276,7 +276,7 @@ export async function paymentDecision(id: string, _previous: Result, form: FormD
       note: txt(form, 'note', 2000), received_time: dateInput(formText(form, 'received_time')),
     });
     if (result.error) throw result.error;
-    if (decision === 'verified' && profile.role === 'super_admin' && isUuid(result.data?.booking_id ?? '')) {
+    if (decision === 'verified' && canOperateBookings(profile.role) && isUuid(result.data?.booking_id ?? '')) {
       bookingId = result.data.booking_id;
     }
   } catch (error) { return { error: actionError(error) }; }

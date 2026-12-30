@@ -34,7 +34,7 @@ const known: Record<string, string> = {
   RATE_CONFIG: 'Booking access is temporarily unavailable. Please try again later.',
   CAPACITY_BELOW_ALLOCATED: 'Capacity cannot be set below the confirmed and reserved allocation.',
   TOO_MANY_ROWS: 'There are too many entries in this section.',
-  CANNOT_REMOVE_SELF: 'Keep your own administrator account active and assigned the super administrator role.',
+  CANNOT_REMOVE_SELF: 'Keep your own account active with either the Super Admin or Admin role.',
   CANCEL_FIRST: 'Cancel the booking before recording a refund.',
   NO_VERIFIED_PAYMENT: 'There is no verified collection to refund for this booking.',
   REFUND_REFERENCE_USED: 'This refund reference has already been recorded for the booking.',

@@ -4,9 +4,9 @@ import { notFound } from 'next/navigation';
 import { ArrowUpRight, Link2, Plus, Ticket, UsersRound } from 'lucide-react';
 import { createCounter, updateBookingContact } from '@/app/actions/booking';
 import { cancelBooking, recordRefund, setGuestListVisibility } from '@/app/actions/admin';
-import { getStaff, requireStaff } from '@/lib/auth';
+import { requireStaff } from '@/lib/auth';
 import { artwork } from '@/lib/supabase';
-import { dateTime, first, guestLink, guestListStatus, isUuid, label, money, reservationLink, ticketDownloadPath, type EventSummary, type EventView, type Line, type Search } from '@/lib/domain';
+import { canOperateBookings, dateTime, first, guestLink, guestListStatus, isAdmin, isUuid, label, money, reservationLink, ticketDownloadPath, type EventSummary, type EventView, type Line, type Search } from '@/lib/domain';
 import { queryFilters } from '@/lib/validation';
 import { BookingForm, EventPicker } from '@/components/booking-form';
 import { StaffForm } from '@/components/staff-forms';
@@ -22,7 +22,7 @@ const guestListViews = ['', 'payment_pending', 'under_verification', 'confirmed'
 
 export async function BookingRegister({ search }: { search: Search }) {
   const { db, profile } = await requireStaff('bookings_read');
-  const canManage = profile.role === 'super_admin';
+  const canManage = isAdmin(profile.role);
   const removed = canManage && first(search.removed) === '1';
   const filters = { ...queryFilters(search), removed };
   const page = Math.min(10000, Math.max(1, Number.parseInt(first(search.page), 10) || 1));
@@ -41,7 +41,7 @@ export async function BookingRegister({ search }: { search: Search }) {
   const bookedBy = new Map(creators.map(({ id, creator }) => [id, creator?.display_name]));
   const newBooking = '/admin/bookings/new' + (filters.event ? '?event=' + filters.event : '');
   return <>
-    <Heading title={removed ? 'Removed guests' : 'Guest list'} action={profile.role !== 'event_manager' &&
+    <Heading title={removed ? 'Removed guests' : 'Guest list'} action={canOperateBookings(profile.role) &&
       <Link className="button" href={newBooking}><Plus size={17} /> New booking</Link>}>
       {removed ? 'Open a booking to restore it to the guest list.' : 'Find a guest, check their booking and follow up on payment.'}
     </Heading>
@@ -84,7 +84,7 @@ export async function BookingRegister({ search }: { search: Search }) {
 
 export async function NewDeskBooking({ search, complimentary = false }: { search: Search; complimentary?: boolean }) {
   const { db, profile, managementSchema } = await requireStaff(complimentary ? 'finance_manage' : 'desk_book');
-  const agent = profile.role === 'booking_staff';
+  const administrator = isAdmin(profile.role);
   const requestedEvent = first(search.event);
   const eventId = isUuid(requestedEvent) ? requestedEvent : null;
   let events: Pick<EventSummary, 'id' | 'name'>[];
@@ -114,7 +114,7 @@ export async function NewDeskBooking({ search, complimentary = false }: { search
     <Heading title={complimentary ? 'Complimentary passes' : 'New booking'}
       action={!complimentary && <div className="inline tiny">
         <Link href="/admin/guide" className="text-link">Booking guide</Link>
-        {!agent && <Link href="/admin/bookings" className="text-link">Guest list</Link>}
+        <Link href="/admin/bookings" className="text-link">Guest list</Link>
       </div>}>
       {complimentary ? 'Issue an authorised complimentary ticket using the event’s shared capacity.' : view?.event.name}
     </Heading>
@@ -124,16 +124,15 @@ export async function NewDeskBooking({ search, complimentary = false }: { search
       <div className="card"><EventPicker key={view?.event.id ?? 'choose-event'} events={events} current={view?.event.id} required /></div>}
     {view ? complimentary ? <BookingForm key={view.event.id} view={view} mode="complimentary" request={randomUUID()}
       action={createCounter.bind(null, view.event.id, true)} images={Object.fromEntries(view.categories.map((c) => [c.id, artwork(c.image_path) ?? '']))} />
-      : <StaffBookingForm key={view.event.id} view={view} request={randomUUID()} administrator={profile.role === 'super_admin'} />
-      : (!events.length || complimentary) && <Empty>{agent ? 'No events are available for bookings. Check with your administrator.'
+      : <StaffBookingForm key={view.event.id} view={view} request={randomUUID()} administrator={administrator} />
+      : (!events.length || complimentary) && <Empty>{!administrator ? 'No events are available for bookings. Check with your administrator.'
         : 'Publish an event and add its passes to take bookings.'}</Empty>}
     {complimentary && <Link className="text-link tiny w-fit" href="/admin/bookings?source=complimentary">View complimentary booking history →</Link>}
   </>;
 }
 
 export async function BookingDetail({ id }: { id: string }) {
-  const agent = (await getStaff())?.role === 'booking_staff';
-  const { db, profile } = await requireStaff(agent ? 'desk_book' : 'bookings_read');
+  const { db, profile } = await requireStaff('bookings_read');
   if (!isUuid(id)) notFound();
   const [booking, items, reservation, ticket, link, payments, refunds, notes] = await Promise.all([
     db.from('bookings').select('*,event:events(name,starts_at,venue,status)').eq('id', id).maybeSingle(),
@@ -148,20 +147,20 @@ export async function BookingDetail({ id }: { id: string }) {
   [booking.error, items.error, reservation.error, ticket.error, link.error, payments.error, refunds.error, notes.error].forEach(errorIf);
   if (!booking.data) notFound();
   const b = booking.data;
-  if (agent && (b.source !== 'counter' || b.created_by !== profile.user_id)) notFound();
   const lines = (items.data ?? []) as Line[];
   const t = ticket.data;
   const expired = holdExpired(reservation.data?.expires_at);
   const bookingState = b.status === 'payment_pending' && expired ? 'expired' : b.status as string;
-  const canManage = profile.role === 'super_admin';
+  const canManage = isAdmin(profile.role);
   const removed = Boolean(b.guest_list_removed_at);
-  const canBook = canManage || agent;
+  const canBook = canOperateBookings(profile.role);
   const reservationSecret = canBook && b.source === 'counter' && reservation.data && b.status !== 'confirmed' && b.status !== 'cancelled'
     ? await db.rpc('staff_reservation_link', { booking_key: id }) : null;
   errorIf(reservationSecret?.error);
   const holdPath = reservationSecret?.data ? reservationLink(b.reference, reservationSecret.data) : null;
   const shareHold = b.event && !['draft', 'cancelled', 'completed'].includes(b.event.status) ? holdPath : null;
-  const canRecord = canManage && shareHold && ['payment_pending', 'expired'].includes(b.status);
+  const requiresException = expired || b.status === 'expired' || b.needs_exception || Boolean(reservation.data?.released_at);
+  const canRecord = canBook && shareHold && ['payment_pending', 'expired'].includes(b.status) && (canManage || !requiresException);
   const ticketLinks = link.data && b.status === 'confirmed' && b.event && b.event.status !== 'cancelled' && !t?.voided_at
     ? { path: '/ticket/' + link.data, pdf: { path: ticketDownloadPath(link.data), serial: t?.serial ?? b.reference } }
     : null;
@@ -175,7 +174,7 @@ export async function BookingDetail({ id }: { id: string }) {
   const attendance = t?.admitted_guests ? (t.admitted_guests === t.permitted_guests ? 'fully_checked_in' : 'partially_checked_in') : 'not_checked_in';
   const canRefund = b.status === 'cancelled' && payments.data?.mode !== 'complimentary' && Boolean(payments.data) && b.payment_status !== 'refunded';
   return <>
-    <Link href={agent ? '/admin/bookings/new' : '/admin/bookings'} className="text-link tiny">← {agent ? 'New booking' : 'Guest list'}</Link>
+    <Link href="/admin/bookings" className="text-link tiny">← Guest list</Link>
     <Heading title={b.name} action={<div className="inline">
       <Status value={bookingState} text={guestListStatus(bookingState)} />
       {canManage && <a className="text-link tiny" href="#guest-list-action">{removed ? 'Restore to list' : 'Remove guest'}</a>}
@@ -193,7 +192,7 @@ export async function BookingDetail({ id }: { id: string }) {
       </div>
       <ShareWithGuest type={awaitingPayment ? 'payment' : 'reservation'} path={shareHold} bookingMobile={b.mobile} message={holdMessage} />
       {canRecord && <details className="staff-optional"><summary>Record a received payment</summary>
-        <RecordHoldCollection id={id} expired={expired} total={b.total_paise} />
+        <RecordHoldCollection id={id} expired={requiresException} total={b.total_paise} />
       </details>}
     </section>}
     {ticketLinks && <section className="card stack staff-next-action">

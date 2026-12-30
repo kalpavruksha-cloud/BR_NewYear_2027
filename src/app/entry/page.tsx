@@ -1,5 +1,5 @@
 import { requireStaff, roleName } from '@/lib/auth';
-import { first } from '@/lib/domain';
+import { first, isAdmin } from '@/lib/domain';
 import { StaffFrame } from '@/components/staff-frame';
 import { EntryPanel } from '@/components/entry-panel';
 import { Heading } from '@/components/admin/common';
@@ -12,6 +12,6 @@ export default async function EntryPage({ searchParams }: PageProps<'/entry'>) {
   const initial = first((await searchParams).ticket).slice(0, 80);
   return <StaffFrame staff={profile} roleLabel={roleName[profile.role]}>
     <Heading title="Entry verification">Scan a ticket or enter its serial, then confirm how many guests are entering.</Heading>
-    <EntryPanel canCorrect={profile.role === 'super_admin'} initial={initial} />
+    <EntryPanel canCorrect={isAdmin(profile.role)} initial={initial} />
   </StaffFrame>;
 }

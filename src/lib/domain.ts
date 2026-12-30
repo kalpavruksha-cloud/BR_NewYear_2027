@@ -1,5 +1,8 @@
-export const roles = ['super_admin', 'event_manager', 'booking_staff', 'payment_verifier', 'entry_staff'] as const;
+export const roles = ['super_admin', 'admin', 'event_manager', 'booking_staff', 'payment_verifier', 'entry_staff'] as const;
 export type Role = typeof roles[number];
+export const isAdmin = (role: Role) => role === 'super_admin' || role === 'admin';
+export const bookingRoles: readonly Role[] = ['event_manager', 'booking_staff'];
+export const canOperateBookings = (role: Role) => isAdmin(role) || bookingRoles.includes(role);
 export const eventStates = ['draft', 'published', 'booking_open', 'booking_closed', 'sold_out', 'completed', 'cancelled'] as const;
 export const bookingStates = ['payment_pending', 'under_verification', 'confirmed', 'payment_rejected', 'expired', 'cancelled'] as const;
 export const paymentStates = ['payment_pending', 'under_verification', 'verified', 'rejected', 'refunded'] as const;

@@ -9,7 +9,7 @@ import { categoryBookingDetails } from '../src/lib/validation';
 
 const db = new PGlite();
 const staff = {
-  admin: randomUUID(), manager: randomUUID(), desk: randomUUID(), verifier: randomUUID(), gate: randomUUID(), outsider: randomUUID(),
+  admin: randomUUID(), fullAdmin: randomUUID(), manager: randomUUID(), desk: randomUUID(), verifier: randomUUID(), gate: randomUUID(), outsider: randomUUID(),
 };
 let driver: Pick<PGlite, 'query'> = db;
 let sequence = 0;
@@ -49,7 +49,7 @@ before(async () => {
   for (const file of (await readdir('supabase/migrations')).sort()) {
     await db.exec(await readFile('supabase/migrations/' + file, 'utf8'));
   }
-  const reservedRoles = ['super_admin','event_manager','booking_staff','payment_verifier','entry_staff'];
+  const reservedRoles = ['super_admin','admin','event_manager','booking_staff','payment_verifier','entry_staff'];
   for (const [index, [name, id]] of Object.entries(staff).entries()) {
     await db.query('insert into auth.users(id,email) values($1,$2)', [id, name + '@example.test']);
     if (reservedRoles[index]) await db.query('insert into public.staff_profiles(user_id,role,display_name) values($1,$2,$3)', [id,reservedRoles[index],name]);
@@ -73,10 +73,10 @@ async function fixture(capacity: number, guestCount = 2, categoryLimit?: number)
     booking_closes_at: new Date(Date.now() + 1800000).toISOString(), status: 'booking_open',
     require_guest_breakdown: true, allow_corrections: true, release_on_cancel: true,
   };
-  const id = await asRole('authenticated', staff.manager, () => scalar<string>(
+  const id = await asRole('authenticated', staff.fullAdmin, () => scalar<string>(
     "select public.save_event(null,$1,'[]','[]') value", [JSON.stringify(patch)],
   ));
-  const category = await asRole('authenticated', staff.manager, () => scalar<string>("select public.save_category($1,null,$2) value", [
+  const category = await asRole('authenticated', staff.fullAdmin, () => scalar<string>("select public.save_category($1,null,$2) value", [
     id, JSON.stringify({ name: 'Development pass', price_paise: 110000, offer_paise: 100000, guests_per_ticket: guestCount,
       adults_per_ticket: guestCount, inclusions: ['Fixture inclusion'], inventory_limit: categoryLimit }),
   ]));
@@ -177,7 +177,7 @@ test('category saves accept flexible guest counts and explain pricing, date and 
   form.set('children_per_ticket', '');
   const details = categoryBookingDetails(form);
   assert.deepEqual([details.guests_per_ticket, details.adults_per_ticket, details.children_per_ticket], [2, 0, 0]);
-  const save = (category: string | null) => asRole('authenticated', staff.manager, () => scalar<string>(
+  const save = (category: string | null) => asRole('authenticated', staff.fullAdmin, () => scalar<string>(
     'select public.save_category($1,$2,$3) value', [event.id, category, JSON.stringify({ name: 'Flexible pass', ...categoryBookingDetails(form) })],
   ));
   const category = await save(null);
@@ -238,24 +238,43 @@ test('deleting a customer record preserves booking, payment and ticket snapshots
 
 test('staff context and booking options preserve permission boundaries and staff emails stay admin-only', async () => {
   const event = await fixture(6);
-  const access = await asRole('authenticated', staff.desk, () => scalar<{ user_id: string; permissions: string[] }>('select public.staff_access() value'));
-  assert.equal(access.user_id, staff.desk);
-  assert.deepEqual(access.permissions, ['desk_book']);
-  assert.equal(await asRole('authenticated', staff.outsider, () => scalar('select public.staff_access() value')), null);
-  const email = await asRole('authenticated', staff.admin, () => scalar('select email value from public.staff_accounts() where user_id=$1', [staff.desk]));
+  const access = (id: string) => asRole('authenticated', id, () =>
+    scalar<{ user_id: string; permissions: string[] }>('select public.staff_access() value'));
+  assert.deepEqual((await access(staff.fullAdmin)).permissions.sort(), (await access(staff.admin)).permissions.sort());
+  const email = await asRole('authenticated', staff.fullAdmin, () => scalar('select email value from public.staff_accounts() where user_id=$1', [staff.desk]));
   assert.equal(email, 'desk@example.test');
-  await assert.rejects(asRole('authenticated', staff.desk, () => scalar('select count(*) value from public.staff_accounts()')), /FORBIDDEN/);
+  await asRole('authenticated', staff.fullAdmin, () => scalar("select public.save_staff($1,'Admin fixture','admin',true) value", [staff.fullAdmin]));
+  await assert.rejects(asRole('authenticated', staff.fullAdmin, () => scalar(
+    "select public.save_staff($1,'Admin fixture','booking_staff',true) value", [staff.fullAdmin],
+  )), /CANNOT_REMOVE_SELF/);
+  const draft = await asRole('authenticated', staff.admin, () => scalar<string>("select public.save_event(null,$1,'[]','[]') value", [
+    JSON.stringify({ name: 'Private role test draft', slug: 'role-test-private-draft', reference_prefix: 'BR-TEST', status: 'draft' }),
+  ]));
+  for (const id of [staff.manager, staff.desk]) {
+    const asOperator = <T>(fn: () => Promise<T>) => asRole('authenticated', id, fn);
+    const operator = await access(id);
+    assert.equal(operator.user_id, id);
+    assert.deepEqual(operator.permissions.sort(), ['bookings_read','desk_book','payments_review']);
+    await assert.rejects(asOperator(() => scalar('select count(*) value from public.staff_accounts()')), /FORBIDDEN/);
+    await assert.rejects(asOperator(() => scalar("select public.save_staff($1,'Restricted','admin',true) value", [id])), /FORBIDDEN/);
+    await assert.rejects(asOperator(() => scalar("select public.save_settings('organisation','{}') value")), /FORBIDDEN/);
+    await assert.rejects(asOperator(() => scalar("select public.save_event($1,'{}','[]','[]') value", [event.id])), /FORBIDDEN/);
+    await assert.rejects(asOperator(() => scalar("select public.save_category($1,$2,'{}') value", [event.id,event.category])), /FORBIDDEN/);
+    assert.equal(await asOperator(() => scalar('select count(*)::int value from public.activity_logs')), 0);
+    assert.equal(await asOperator(() => scalar('select count(*)::int value from public.events where id=$1', [draft])), 0);
+    const events = await asOperator(() => scalar<string[]>(
+      "select array(select id from public.events where status in ('published','booking_open','booking_closed') and archived_at is null and ends_at>now()) value",
+    ));
+    assert.ok(events.includes(event.id));
+    const bookingPage = await asOperator(() => scalar<{ selected_id: string; view: { available_guests: number } }>(
+      'select public.staff_booking_page($1,false) value', [event.id],
+    ));
+    assert.equal(bookingPage.selected_id, event.id);
+    assert.equal(bookingPage.view.available_guests, 6);
+    await assert.rejects(asOperator(() => scalar('select public.staff_booking_page($1,true) value', [event.id])), /FORBIDDEN/);
+  }
+  assert.equal(await asRole('authenticated', staff.outsider, () => scalar('select public.staff_access() value')), null);
   await assert.rejects(asRole('anon', null, () => scalar('select public.staff_access() value')), /permission denied/);
-  const eventOptions = await asRole('authenticated', staff.desk, () => scalar<string[]>(
-    "select array(select id from public.events where status in ('published','booking_open','booking_closed') and archived_at is null and ends_at>now()) value",
-  ));
-  assert.ok(eventOptions.includes(event.id));
-  const deskPage = await asRole('authenticated', staff.desk, () => scalar<{ selected_id: string; view: { available_guests: number } }>(
-    'select public.staff_booking_page($1,false) value', [event.id],
-  ));
-  assert.equal(deskPage.selected_id, event.id);
-  assert.equal(deskPage.view.available_guests, 6);
-  await assert.rejects(asRole('authenticated', staff.desk, () => scalar('select public.staff_booking_page($1,true) value', [event.id])), /FORBIDDEN/);
 });
 
 test('online reservation snapshots the order, payment is manually verified and the ticket is issued once', async () => {
@@ -274,7 +293,7 @@ test('online reservation snapshots the order, payment is manually verified and t
   assert.equal((await lookup(reservation))?.ticket_token, null);
   await assert.rejects(review(submission.submission_id, 'verified', 100000, false), /VERIFY_FIRST/);
   await assert.rejects(review(submission.submission_id, 'verified', 99999), /AMOUNT_MISMATCH/);
-  await assert.rejects(asRole('authenticated',staff.desk,() => scalar(
+  await assert.rejects(asRole('authenticated',staff.gate,() => scalar(
     "select public.review_payment($1,'verified',100000,true,false,null) value", [submission.submission_id],
   )), /FORBIDDEN/);
   const approval = await review(submission.submission_id);
@@ -283,7 +302,7 @@ test('online reservation snapshots the order, payment is manually verified and t
   assert.equal(final?.status, 'confirmed');
   assert.match(final?.ticket_token ?? '', /^[a-f0-9]{64}$/);
   await assert.rejects(review(submission.submission_id), /ALREADY_REVIEWED/);
-  await asRole('authenticated',staff.manager,() => scalar('select public.save_category($1,$2,$3) value', [
+  await asRole('authenticated',staff.fullAdmin,() => scalar('select public.save_category($1,$2,$3) value', [
     event.id,event.category,JSON.stringify({ name: 'Changed test name', price_paise: 120000, inclusions: [] }),
   ]));
   assert.equal((await lookup(reservation))?.items[0].name, 'Development pass');
@@ -522,38 +541,48 @@ test('partial admission, idempotent rescans, signed corrections, cancellation an
   assert.equal(await scalar('select payment_status value from public.bookings where id=$1',[booking.id]),'refunded');
 });
 
-test('booking agents create bookings and see their own receipts while administrators manage saved bookings', async () => {
+test('event managers and booking agents book, verify and share tickets while admins manage saved bookings', async () => {
   const event = await fixture(12);
-  const held = await staffHold(event);
-  const adminHold = await asRole('authenticated', staff.admin, () => scalar<Desk>(
+  const book = (actor: string) => asRole('authenticated', actor, () => scalar<Desk>(
     'select public.staff_reserve_booking($1,$2,$3) value', [event.id, JSON.stringify(order(event, {
       hold_until: new Date(Date.now() + 1800000).toISOString(), terms_accepted: false,
     })), randomUUID()],
   ));
+  const managerHold = await book(staff.manager);
+  const agentHold = await book(staff.desk);
+  const adminHold = await book(staff.fullAdmin);
   const contact = JSON.stringify({ name: 'Updated guest', mobile: '9000000099', email: 'guest@example.test', requirements: 'Window seating' });
-  const asAgent = <T>(fn: () => Promise<T>) => asRole('authenticated', staff.desk, fn);
-  await asAgent(async () => {
-    const visible = await driver.query<{ id: string }>('select id from public.bookings where event_id=$1', [event.id]);
-    assert.deepEqual(visible.rows, [{ id: held.id }]);
-    assert.ok(await scalar('select public.staff_event($1) value', [event.id]));
-    assert.equal(await scalar('select public.staff_reservation_link($1) value', [adminHold.id]), null);
-  });
-  assert.ok((await invitation(held)).token);
-  await assert.rejects(asAgent(() => scalar("select public.booking_register('{}',0) value")), /FORBIDDEN/);
-  await assert.rejects(asAgent(() => scalar('select public.update_booking_contact($1,$2) value', [held.id, contact])), /FORBIDDEN/);
-  await assert.rejects(asAgent(() => scalar("select public.confirm_staff_reservation($1,'cash',100000,null,true,false) value", [held.id])), /FORBIDDEN/);
+  for (const [actor, hold, utr] of [[staff.manager, agentHold, 'ROLEPAYMENT01'], [staff.desk, managerHold, 'ROLEPAYMENT02']] as const) {
+    const asOperator = <T>(fn: () => Promise<T>) => asRole('authenticated', actor, fn);
+    const register = await asOperator(() => scalar<{ total: number }>(
+      'select public.booking_register($1,0) value', [JSON.stringify({ event: event.id })],
+    ));
+    assert.equal(register.total, 3);
+    await assert.rejects(asOperator(() => scalar('select public.update_booking_contact($1,$2) value', [adminHold.id, contact])), /FORBIDDEN/);
+    await assert.rejects(asOperator(() => scalar("select public.cancel_booking($1,'Restricted cancellation') value", [adminHold.id])), /FORBIDDEN/);
+    await assert.rejects(asOperator(() => scalar("select public.confirm_staff_reservation($1,'cash',100000,null,true,true) value", [adminHold.id])), /FORBIDDEN/);
+    const token = await asOperator(() => scalar<string>('select public.staff_reservation_link($1) value', [hold.id]));
+    assert.match(token, /^[a-f0-9]{64}$/);
+    const invite = { reference: hold.reference, token };
+    await acceptInvite(invite, (await lookup(invite))!.terms_version!);
+    const submission = await submit(invite, utr);
+    const approval = await asOperator(() => scalar<{ ticket_id: string }>(
+      "select public.review_payment($1,'verified',100000,true,false,null) value", [submission.submission_id],
+    ));
+    assert.ok(approval.ticket_id);
+    assert.equal(await asOperator(() => scalar('select count(*)::int value from public.tickets where id=$1', [approval.ticket_id])), 1);
+    assert.match(await asOperator(() => scalar<string>('select public.staff_ticket_link($1) value', [hold.id])), /^[a-f0-9]{64}$/);
+  }
 
-  await asRole('authenticated', staff.admin, () => scalar('select public.update_booking_contact($1,$2) value', [held.id, contact]));
+  await asRole('authenticated', staff.fullAdmin, () => scalar('select public.update_booking_contact($1,$2) value', [adminHold.id, contact]));
   const updated = await scalar<{ name: string; mobile: string; total: number; status: string; guests: number }>(
-    "select jsonb_build_object('name',name,'mobile',mobile,'total',total_paise,'status',status,'guests',guests) value from public.bookings where id=$1", [held.id],
+    "select jsonb_build_object('name',name,'mobile',mobile,'total',total_paise,'status',status,'guests',guests) value from public.bookings where id=$1", [adminHold.id],
   );
   assert.deepEqual(updated, { name: 'Updated guest', mobile: '9000000099', total: 100000, status: 'payment_pending', guests: 2 });
-  assert.equal(await scalar("select count(*)::int value from public.activity_logs where action='booking.contact_updated' and target_id=$1", [held.id]), 1);
-  await collectHold(adminHold);
-  await asAgent(async () => {
-    assert.equal(await scalar('select public.staff_ticket_link($1) value', [adminHold.id]), null);
-    assert.equal(await scalar('select count(*)::int value from public.tickets where booking_id=$1', [adminHold.id]), 0);
-  });
+  assert.equal(await scalar("select count(*)::int value from public.activity_logs where action='booking.contact_updated' and target_id=$1", [adminHold.id]), 1);
+  assert.equal(await asRole('authenticated', staff.desk, () => scalar(
+    "select public.confirm_staff_reservation($1,'cash',100000,null,true,false) value", [adminHold.id],
+  )), adminHold.id);
 });
 
 test('administrators can remove and restore guest list entries while payments and tickets stay with the booking', async () => {
@@ -626,10 +655,13 @@ test('category stock, live dashboard, activity history and real report rows', as
   assert.ok(csv(reports.cash[2],[report]).includes(booked.reference));
   assert.match(strFromU8(unzipSync(excel(reports.cash[2],[report]))['xl/worksheets/sheet1.xml']), /1000/);
   assert.ok(await scalar<number>("select count(*)::int value from public.activity_logs where event_id=$1 and action='booking.confirmed'",[event.id]));
-  const operational = await asRole('authenticated',staff.manager,() => scalar<{ revenue: number|null }>(
+  await assert.rejects(asRole('authenticated',staff.manager,() => scalar(
+    'select public.dashboard_stats($1) value',[JSON.stringify({event:event.id})],
+  )), /FORBIDDEN/);
+  const administrative = await asRole('authenticated',staff.fullAdmin,() => scalar<{ revenue: number|null }>(
     'select public.dashboard_stats($1) value',[JSON.stringify({event:event.id})],
   ));
-  assert.equal(operational.revenue,null);
+  assert.equal(administrative.revenue,100000);
   await asRole('authenticated',staff.admin,() => scalar("select public.cancel_booking($1,'Unadmitted booking cancellation') value",[booked.id]));
   assert.equal(await scalar('select inventory_released value from public.bookings where id=$1',[booked.id]),true);
   await reserve(event);

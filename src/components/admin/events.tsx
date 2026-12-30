@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { duplicateEvent, removeEvent, removeTicketCategory, saveCategory, saveEvent } from '@/app/actions/admin';
 import { requireStaff } from '@/lib/auth';
-import { dateTime, first, isUuid, money, type Category, type EventSummary, type EventView, type Search } from '@/lib/domain';
+import { dateTime, first, isAdmin, isUuid, money, type Category, type EventSummary, type EventView, type Search } from '@/lib/domain';
 import { getCatalog } from '@/lib/public-data';
 import { EventDetails } from '@/components/event-details';
 import { EventPicker } from '@/components/booking-form';
@@ -30,7 +30,7 @@ export async function EventsAdmin({ search }: { search: Search }) {
       <tbody>{data.map((e) => <tr key={e.id}><td><Link href={'/admin/events/' + e.id} className="text-link">{e.name}</Link><p className="tiny muted">{e.slug}</p></td>
         <td><Status value={e.status} text={archived ? 'Archived' : undefined} /></td><td>{dateTime(e.starts_at)}</td><td>{e.capacity ?? 'Unset'}</td>
         <td><div className="inline"><Link href={'/admin/events/' + e.id + '/preview'} className="text-link">Preview</Link>
-          {profile.role === 'super_admin' && <Link href={'/admin/events/' + e.id + '#event-removal'} className="text-link">
+          {isAdmin(profile.role) && <Link href={'/admin/events/' + e.id + '#event-removal'} className="text-link">
             {archived ? 'Restore' : 'Remove'}
           </Link>}
         </div></td></tr>)}</tbody></table></div>
@@ -40,7 +40,7 @@ export async function EventsAdmin({ search }: { search: Search }) {
 
 export async function EventEdit({ id, search, preview }: { id: string | null; search: Search; preview?: boolean }) {
   const { db, profile } = await requireStaff('event_write');
-  const canRemove = profile.role === 'super_admin';
+  const canRemove = isAdmin(profile.role);
   let view: EventView | undefined;
   let hasBookings = false;
   if (id) {
@@ -94,7 +94,7 @@ export async function EventEdit({ id, search, preview }: { id: string | null; se
 
 export async function CategoriesAdmin({ search }: { search: Search }) {
   const { db, profile, managementSchema } = await requireStaff('event_write');
-  const canRemove = profile.role === 'super_admin';
+  const canRemove = isAdmin(profile.role);
   const eventsResult = await db.from('events').select('id,name').order('created_at', { ascending: false });
   errorIf(eventsResult.error);
   const events = (eventsResult.data ?? []) as Pick<EventSummary,'id' | 'name'>[];

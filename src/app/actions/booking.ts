@@ -93,7 +93,7 @@ export async function createStaffBooking(eventId: string, request: string, _prev
 }
 
 export async function confirmStaffHold(bookingId: string, _previous: Result, form: FormData): Promise<Result> {
-  const { db } = await requireStaff('bookings_manage');
+  const { db } = await requireStaff('payments_review');
   try {
     if (!isUuid(bookingId)) throw new Error('INVALID_REQUEST');
     const payment = collection(form);
