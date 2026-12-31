@@ -43,6 +43,7 @@ const known: Record<string, string> = {
   TICKET_MISSING: 'The ticket could not be found.',
   TICKET_INVALID: 'This ticket cannot be used for entry.',
   ENTRY_LIMIT: 'The requested check-in would exceed the ticket entitlement. Look up the ticket again.',
+  EXIT_LIMIT: 'The number leaving exceeds the number still inside. Look up the ticket again.',
   INVALID_REQUEST: 'This request has already been used. Refresh the page and try again.',
 };
 

@@ -63,8 +63,9 @@ export type Ticket = {
 };
 export type Entry = {
   id: string; serial: string; customer: string; event: string; permitted: number; admitted: number; remaining: number;
+  departed: number; inside: number;
   payment: typeof paymentStates[number]; source: Source; result: 'valid' | 'partial' | 'invalid'; reason: string | null;
-  categories: string; history: { time: string; guests: number; reason: string | null; staff: string }[];
+  categories: string; history: { time: string; guests: number; direction: 'entry' | 'exit'; reason: string | null; staff: string }[];
 };
 
 export const blankOrganisation: Organisation = {

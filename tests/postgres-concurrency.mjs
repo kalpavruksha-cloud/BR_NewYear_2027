@@ -40,7 +40,7 @@ function justOne(results, error) {
 
 try {
   await writeFile(pwfile, password + '\n', { mode: 0o600 });
-  await command('initdb', '-D', data, '-U', 'fixture_owner', '--auth=scram-sha-256', '--pwfile=' + pwfile, '--no-locale', '--encoding=UTF8');
+  await command('initdb', '-D', data, '-U', 'fixture_owner', '--auth=scram-sha-256', '--pwfile=' + pwfile, '--no-locale', '--encoding=UTF8', '--no-sync');
   output = await open(join(directory, 'postgres.log'), 'w+');
   processHandle = spawn(join(bin, process.platform === 'win32' ? 'postgres.exe' : 'postgres'),
     ['-D',data,'-h','127.0.0.1','-p',String(port)], { windowsHide: true, stdio: ['ignore',output.fd,output.fd] });
@@ -93,6 +93,11 @@ try {
   assert.equal(await sql("select admitted_guests from public.tickets where id='" + ticket + "'"),'1');
   assert.equal(await sql("select count(*) from public.check_ins where ticket_id='" + ticket + "'"),'1');
   console.log('Passed concurrent entry requests for the last guest.');
+
+  justOne(await Promise.allSettled([1,2].map(() => sql(asAdmin("select public.depart_guests('" + ticket + "',1,gen_random_uuid())",true)))), /EXIT_LIMIT/);
+  assert.equal(await sql("select admitted_guests,departed_guests from public.tickets where id='" + ticket + "'"),'1|1');
+  assert.equal(await sql("select count(*) from app_private.guest_departures where ticket_id='" + ticket + "'"),'1');
+  console.log('Passed concurrent exit requests for the last guest inside.');
 
   const upi = await Promise.all(['upi-one','upi-two'].map(eventData));
   const submissions = await Promise.all(upi.map(async (event, index) => {

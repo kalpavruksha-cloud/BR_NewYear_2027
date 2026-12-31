@@ -5,6 +5,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { PGlite, type Transaction } from '@electric-sql/pglite';
 import { unzipSync, strFromU8 } from 'fflate';
 import { csv, excel, reports, type ReportRow } from '../src/lib/reports';
+import type { Entry } from '../src/lib/domain';
 import { categoryBookingDetails } from '../src/lib/validation';
 
 const db = new PGlite();
@@ -539,6 +540,56 @@ test('partial admission, idempotent rescans, signed corrections, cancellation an
   await assert.rejects(asRole('authenticated',staff.admin,() => scalar("select public.record_refund($1,70000,'PARTIAL2','Over refund',now()) value",[booking.id])),/REFUND_AMOUNT/);
   await asRole('authenticated',staff.admin,() => scalar("select public.record_refund($1,60000,'FINAL1','Remaining refund',now()) value",[booking.id]));
   assert.equal(await scalar('select payment_status value from public.bookings where id=$1',[booking.id]),'refunded');
+});
+
+test('entry staff see a price-free guest list and record separate admissions and exits', async () => {
+  const event = await fixture(8);
+  const booking = await desk(event, 'cash');
+  await staffHold(event);
+  const serial = 'T-' + booking.reference;
+  const asGate = <T>(fn: () => Promise<T>) => asRole('authenticated', staff.gate, fn);
+  const list = (q = '') => asGate(() => scalar<{ total: number; rows: unknown[] }>(
+    'select public.entry_guest_list($1,$2,0) value', [event.id, q],
+  ));
+  assert.deepEqual((await list('development guest')).rows, [
+    { name: 'Development guest', serial, event: 'Development test event ' + sequence, permitted: 2, admitted: 0, departed: 0 },
+  ]);
+  assert.equal((await list(booking.reference)).total, 1);
+  assert.equal((await list('9000000000')).total, 1);
+  assert.equal((await list('no guest matches')).total, 0);
+  await assert.rejects(asRole('authenticated', staff.desk, () => scalar('select public.entry_guest_list(null,null,0) value')), /FORBIDDEN/);
+  await assert.rejects(asRole('anon', null, () => scalar('select public.entry_guest_list(null,null,0) value')), /permission denied/);
+  assert.equal(await asGate(() => scalar('select count(*)::int value from public.bookings')), 0);
+  assert.equal(await asGate(() => scalar('select count(*)::int value from public.payments')), 0);
+
+  const entry = await asGate(() => scalar<Entry>('select public.entry_lookup($1) value', [serial]));
+  const depart = (count: number, key = randomUUID()) => asGate(() => scalar<Entry>(
+    'select public.depart_guests($1,$2,$3) value', [entry.id, count, key],
+  ));
+  const admit = () => asGate(() => scalar<Entry>(
+    'select public.admit_guests($1,1,$2,null) value', [entry.id, randomUUID()],
+  ));
+  const request = randomUUID();
+  await assert.rejects(depart(1, request), /EXIT_LIMIT/);
+  assert.equal((await admit()).inside, 1);
+  const firstExit = await depart(1, request);
+  assert.deepEqual([firstExit.admitted, firstExit.inside, firstExit.departed, firstExit.remaining], [1, 0, 1, 1]);
+  assert.equal((await depart(1, request)).departed, 1);
+  await assert.rejects(depart(2, request), /INVALID_REQUEST/);
+
+  const secondAdmission = await admit();
+  assert.deepEqual([secondAdmission.admitted, secondAdmission.inside, secondAdmission.remaining], [2, 1, 0]);
+  await assert.rejects(depart(2), /EXIT_LIMIT/);
+  const lastExit = await depart(1);
+  assert.deepEqual([lastExit.admitted, lastExit.inside, lastExit.departed, lastExit.remaining], [2, 0, 2, 0]);
+  assert.equal(lastExit.history.filter((row) => row.direction === 'exit').length, 2);
+  assert.deepEqual((await list()).rows, [
+    { name: 'Development guest', serial, event: 'Development test event ' + sequence, permitted: 2, admitted: 2, departed: 2 },
+  ]);
+  await assert.rejects(admit(), /ENTRY_LIMIT/);
+  await assert.rejects(asRole('authenticated', staff.admin, () => scalar(
+    'select public.admit_guests($1,-1,$2,$3) value', [entry.id, randomUUID(), 'Test attendance correction'],
+  )), /tickets_departed_within_admitted/);
 });
 
 test('event managers and booking agents book, verify and share tickets while admins manage saved bookings', async () => {
